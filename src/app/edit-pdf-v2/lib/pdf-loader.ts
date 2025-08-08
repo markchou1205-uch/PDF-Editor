@@ -3,7 +3,7 @@
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/types/src/display/api';
 import type { PageInfo } from '../types';
 
-async function createThumbnail(page: PDFPageProxy): Promise<string> {
+export async function createThumbnail(page: PDFPageProxy): Promise<string> {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) {
@@ -35,20 +35,19 @@ export async function extractPageInfos(pdfDoc: PDFDocumentProxy): Promise<PageIn
   const numPages = pdfDoc.numPages;
 
   for (let i = 1; i <= numPages; i++) {
+    // We get the page to extract metadata, but don't render the thumbnail yet.
     const page = await pdfDoc.getPage(i);
     const viewport = page.getViewport({ scale: 1.0 });
-    
-    // Generate thumbnail. For large documents, this could be optimized
-    // to happen on-demand, but for now we generate all upfront.
-    const thumbnailDataUrl = await createThumbnail(page);
 
     pagesInfo.push({
       pageNumber: i,
       rotation: page.rotate,
       width: viewport.width,
       height: viewport.height,
-      thumbnailDataUrl: thumbnailDataUrl,
+      thumbnailDataUrl: null, // Set to null initially
     });
+    // Destroy the page object to free up memory.
+    page.cleanup();
   }
 
   return pagesInfo;

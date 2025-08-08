@@ -11,8 +11,10 @@ import { rotatePage as rotatePageLogic } from "./lib/page-rotator";
 import type { PageInfo } from "./types";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, UploadCloud } from "lucide-react";
+import { Toaster } from "@/components/ui/toaster";
 
-if (typeof window !== 'undefined') {
+// Use a CDN for the worker to avoid build issues.
+if (typeof window !== "undefined") {
   pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
 }
 
@@ -44,7 +46,7 @@ export default function EditPdfPage() {
 
     try {
       const arrayBuffer = await file.arrayBuffer();
-      const doc = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+      const doc = await pdfjs.getDocument({ data: arrayBuffer, useSystemFonts: true }).promise;
       const infos = await extractPageInfos(doc);
 
       setPdfDoc(doc);
@@ -66,11 +68,20 @@ export default function EditPdfPage() {
     const newPageInfos = rotatePageLogic(pageInfos, activePageIndex, degrees);
     setPageInfos(newPageInfos);
   };
+
+  const handlePageInfoChange = (index: number, pageInfo: PageInfo) => {
+    setPageInfos(prev => {
+        const newPageInfos = [...prev];
+        newPageInfos[index] = pageInfo;
+        return newPageInfos;
+    })
+  }
   
   const activePageInfo = pageInfos[activePageIndex];
 
   return (
     <div className="flex flex-col h-screen w-full bg-secondary text-foreground overflow-hidden">
+       <Toaster />
       <Toolbar
         onFileSelect={handleFileSelect}
         onRotate={handleRotate}
@@ -80,9 +91,11 @@ export default function EditPdfPage() {
         {pdfDoc ? (
           <>
             <ThumbnailSidebar
+              pdfDoc={pdfDoc}
               pageInfos={pageInfos}
               activePageIndex={activePageIndex}
               onThumbnailClick={setActivePageIndex}
+              onPageInfoChange={handlePageInfoChange}
             />
             <div className="flex-1 overflow-auto p-4 md:p-8">
               {activePageInfo && 

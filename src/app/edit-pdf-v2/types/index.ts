@@ -3,5 +3,5 @@ export interface PageInfo {
   rotation: number;
   width: number;
   height: number;
-  thumbnailDataUrl: string;
+  thumbnailDataUrl: string | null;
 }
