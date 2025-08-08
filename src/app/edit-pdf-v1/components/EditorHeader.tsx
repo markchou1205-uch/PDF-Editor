@@ -3,7 +3,7 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import { Crown, User, Download, ChevronDown, ArrowRight, RefreshCcw, ZoomIn, ZoomOut, Upload, File as FileIcon } from "lucide-react";
+import { Crown, User, Download, ChevronDown, ArrowRight, ZoomIn, ZoomOut, Upload, File as FileIcon } from "lucide-react";
 import Link from "next/link";
 
 interface EditorHeaderProps {
@@ -72,9 +72,6 @@ export function EditorHeader({ onFileSelect, fileName, isPdfLoaded }: EditorHead
         </Button>
         <div className="h-6 w-px bg-slate-200" />
         <div className="flex items-center gap-1">
-             <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-500">
-                <RefreshCcw className="h-5 w-5" />
-            </Button>
              <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-500">
                 <ZoomOut className="h-5 w-5" />
             </Button>
