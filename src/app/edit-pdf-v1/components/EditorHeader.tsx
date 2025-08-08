@@ -49,10 +49,6 @@ export function EditorHeader({ onFileSelect, fileName, isPdfLoaded }: EditorHead
         </Button>
       </div>
       <div className="flex items-center gap-2">
-         <Button variant="ghost" size="sm" className="text-yellow-500 hover:text-yellow-600 hover:bg-yellow-50">
-            <Crown className="mr-2 h-4 w-4" />
-            免費試用
-        </Button>
         <Button variant="ghost" size="icon" className="h-9 w-9">
             <User className="h-5 w-5" />
         </Button>
