@@ -85,7 +85,7 @@ export default function EditPdfPage() {
 
   const handleThumbnailClick = (index: number) => {
     setActivePageIndex(index);
-    const pageElement = document.getElementById(`page-${index + 1}`);
+    const pageElement = document.getElementById(`page-wrapper-${index + 1}`);
     if (pageElement && mainContainerRef.current) {
         const containerTop = mainContainerRef.current.offsetTop;
         // Use requestAnimationFrame to ensure the scroll happens after the DOM update.
@@ -117,7 +117,7 @@ export default function EditPdfPage() {
         let maxVisibility = 0;
 
         pageInfos.forEach((_, index) => {
-            const pageElement = document.getElementById(`page-${index + 1}`);
+            const pageElement = document.getElementById(`page-wrapper-${index + 1}`);
             if (pageElement) {
                 const rect = pageElement.getBoundingClientRect();
                 const visibleHeight = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, containerTop));
@@ -170,9 +170,8 @@ export default function EditPdfPage() {
                     {pageInfos.map((pageInfo, index) => (
                       <div
                         key={`${pageInfo.pageNumber}-${pageInfo.rotation}`}
-                        style={{
-                          marginBottom: index < pageInfos.length - 1 ? '1rem' : '0'
-                        }}
+                        id={`page-wrapper-${pageInfo.pageNumber}`}
+                        className="mb-4"
                       >
                         <PdfPage
                           pdfDoc={pdfDoc}
