@@ -73,57 +73,65 @@ export function DraggableShape({
   const [isDragging, setIsDragging] = React.useState(false);
   const [isResizing, setIsResizing] = React.useState<string | null>(null);
   const ref = React.useRef<HTMLDivElement>(null);
+  const initialShapeRef = React.useRef<Shape | null>(null);
+
 
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     onSelect();
+    initialShapeRef.current = shape;
+
     const target = e.target as HTMLElement;
-    // Check for resize handle, otherwise it's a drag operation
     if (target.dataset.resize) {
       setIsResizing(target.dataset.resize);
     } else {
        setIsDragging(true);
     }
-     e.stopPropagation(); // Prevent container click from deselecting
+     e.preventDefault();
+     e.stopPropagation(); 
   };
   
   const handleDeleteClick = (e: React.MouseEvent) => {
       e.stopPropagation();
+      e.preventDefault();
       onDelete(id);
   }
 
   const handleMouseMove = React.useCallback(
     (e: MouseEvent) => {
-      if (isDragging) {
-        const newX = x + e.movementX / scale;
-        const newY = y + e.movementY / scale;
+      if (!isDragging && !isResizing) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (isDragging && initialShapeRef.current) {
+        const dx = e.movementX / scale;
+        const dy = e.movementY / scale;
+        const newX = initialShapeRef.current.x + dx;
+        const newY = initialShapeRef.current.y + dy;
         
         let updateProps: Partial<Shape> = { x: newX, y: newY };
 
         if(type === 'line' || type === 'arrow'){
-            const dx = e.movementX / scale;
-            const dy = e.movementY / scale;
-            updateProps.points = points.map(p => ({ x: p.x + dx, y: p.y + dy }));
+            updateProps.points = initialShapeRef.current.points.map(p => ({ x: p.x + dx, y: p.y + dy }));
         }
         onUpdate(id, updateProps);
 
-      } else if (isResizing) {
-        let newWidth = width;
-        let newHeight = height;
-        let newX = x;
-        let newY = y;
-        
+      } else if (isResizing && initialShapeRef.current) {
+        const { x: initialX, y: initialY, width: initialWidth, height: initialHeight, points: initialPoints } = initialShapeRef.current;
         const dx = e.movementX / scale;
         const dy = e.movementY / scale;
         
         if (type === 'line' || type === 'arrow') {
-            const newPoints = [...points];
+            const newPoints = [...initialPoints];
             const startPoint = newPoints[0];
             const endPoint = newPoints[1];
 
-            if (isResizing.includes("l")) startPoint.x += dx;
-            if (isResizing.includes("t")) startPoint.y += dy;
-            if (isResizing.includes("r")) endPoint.x += dx;
-            if (isResizing.includes("b")) endPoint.y += dy;
+            if (isResizing === "tl") {
+                startPoint.x += dx;
+                startPoint.y += dy;
+            } else if (isResizing === "br") {
+                endPoint.x += dx;
+                endPoint.y += dy;
+            }
             
             const finalX = Math.min(startPoint.x, endPoint.x);
             const finalY = Math.min(startPoint.y, endPoint.y);
@@ -140,58 +148,73 @@ export function DraggableShape({
             return;
         }
 
-        // Handle resizing for shapes other than lines/arrows
+        let newX = initialX;
+        let newY = initialY;
+        let newWidth = initialWidth;
+        let newHeight = initialHeight;
+
         if (isResizing.includes("r")) newWidth += dx;
-        if (isResizing.includes("b")) newHeight += dy;
         if (isResizing.includes("l")) {
-            newWidth -= dx;
-            newX += dx;
+          newWidth -= dx;
+          newX += dx;
         }
+        if (isResizing.includes("b")) newHeight += dy;
         if (isResizing.includes("t")) {
-            newHeight -= dy;
-            newY += dy;
+          newHeight -= dy;
+          newY += dy;
         }
 
-        const updatePayload: Partial<Shape> = {
+        if (newWidth < 0) {
+            newX = newX + newWidth;
+            newWidth = Math.abs(newWidth);
+            // Flip resize handle
+            const newResize = isResizing.replace('l', 'r-temp').replace('r', 'l').replace('r-temp', 'r');
+            if(newResize !== isResizing) setIsResizing(newResize);
+        }
+        if (newHeight < 0) {
+            newY = newY + newHeight;
+            newHeight = Math.abs(newHeight);
+            // Flip resize handle
+            const newResize = isResizing.replace('t', 'b-temp').replace('b', 't').replace('b-temp', 'b');
+            if(newResize !== isResizing) setIsResizing(newResize);
+        }
+
+
+        onUpdate(id, {
           width: newWidth,
           height: newHeight,
           x: newX,
           y: newY,
-        };
-
-        if (newWidth < 0) {
-            updatePayload.x = newX + newWidth;
-            updatePayload.width = Math.abs(newWidth);
-        }
-        if (newHeight < 0) {
-            updatePayload.y = newY + newHeight;
-            updatePayload.height = Math.abs(newHeight);
-        }
-
-        onUpdate(id, updatePayload);
+        });
       }
     },
-    [isDragging, isResizing, x, y, width, height, scale, id, onUpdate, points, type]
+    [isDragging, isResizing, scale, id, onUpdate, type]
   );
 
-  const handleMouseUp = React.useCallback(() => {
+  const handleMouseUp = React.useCallback((e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
     setIsDragging(false);
     setIsResizing(null);
+    initialShapeRef.current = null;
   }, []);
 
   React.useEffect(() => {
+    // Correctly bind and unbind to the window for dragging/resizing
+    const moveHandler = (e: MouseEvent) => handleMouseMove(e);
+    const upHandler = (e: MouseEvent) => handleMouseUp(e);
+
     if (isDragging || isResizing) {
-      document.addEventListener("mousemove", handleMouseMove);
-      document.addEventListener("mouseup", handleMouseUp);
-    } else {
-      document.removeEventListener("mousemove", handleMouseMove);
-      document.removeEventListener("mouseup", handleMouseUp);
+      window.addEventListener("mousemove", moveHandler);
+      window.addEventListener("mouseup", upHandler);
     }
+
     return () => {
-      document.removeEventListener("mousemove", handleMouseMove);
-      document.removeEventListener("mouseup", handleMouseUp);
+      window.removeEventListener("mousemove", moveHandler);
+      window.removeEventListener("mouseup", upHandler);
     };
   }, [isDragging, isResizing, handleMouseMove, handleMouseUp]);
+
 
   const path = getShapePath(shape);
 
@@ -249,6 +272,13 @@ export function DraggableShape({
                         cursor: handle.cursor,
                         top: handle.position.includes('top') ? '0' : '100%',
                         left: handle.position.includes('left') ? '0' : '100%',
+                    }}
+                    onMouseDown={(e) => {
+                         onSelect();
+                         initialShapeRef.current = shape;
+                         setIsResizing(handle['data-resize']);
+                         e.preventDefault();
+                         e.stopPropagation();
                     }}
                 />
             ))}
