@@ -11,7 +11,7 @@ import { createThumbnail } from "../lib/pdf-loader";
 import { Skeleton } from "@/components/ui/skeleton";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
-import { Copy, RotateCw, Trash2, Plus, ArrowLeft, X, Cloud } from "lucide-react";
+import { Copy, RotateCw, Trash2, Plus, ArrowLeft, X, Cloud, File as FileIcon } from "lucide-react";
 
 interface ThumbnailSidebarProps {
   pdfDoc: PDFDocumentProxy | null;
@@ -102,7 +102,7 @@ function Thumbnail({
     <div
       ref={ref}
       className={cn(
-        "flex flex-col items-center gap-2 py-2 w-full",
+        "flex flex-col items-center gap-2 p-1 w-full",
       )}
     >
         <div 
@@ -133,7 +133,7 @@ function Thumbnail({
                         src={pageInfo.thumbnailDataUrl}
                         alt={`Thumbnail of page ${pageInfo.pageNumber}`}
                         fill
-                        objectFit="contain"
+                        style={{objectFit: "contain"}}
                     />
                     ) : (
                     <Skeleton className="w-full h-full" />
@@ -158,7 +158,7 @@ export function ThumbnailSidebar({
   pageInfos,
   activePageIndex,
   onThumbnailClick,
-  onPageInfochange,
+  onPageInfoChange,
   onRotatePage,
   isPdfLoaded
 }: ThumbnailSidebarProps) {
@@ -174,7 +174,7 @@ export function ThumbnailSidebar({
   }, [activePageIndex]);
 
   return (
-    <aside className="hidden md:flex flex-col w-[140px] bg-slate-100 border-r border-slate-200">
+    <aside className="hidden md:flex flex-col w-[180px] bg-slate-100 border-r border-slate-200">
         <div className="p-3 border-b border-slate-200">
             <div className="flex items-center gap-2">
                  <Button variant="ghost" size="icon" className="h-8 w-8">
@@ -192,22 +192,22 @@ export function ThumbnailSidebar({
             )}
         </div>
       <ScrollArea className="flex-1">
-        <div className="p-1 space-y-2 flex flex-col items-center">
+        <div className="flex flex-col items-center">
             {isPdfLoaded && pdfDoc && pageInfos.map((page, index) => (
-                <div key={`${page.pageNumber}-${page.rotation}`} ref={index === activePageIndex ? activeThumbnailRef : null}>
+                <div key={`${page.pageNumber}-${page.rotation}`} ref={index === activePageIndex ? activeThumbnailRef : null} className="w-full">
                 <Thumbnail
                     pdfDoc={pdfDoc}
                     pageInfo={page}
                     pageIndex={index}
                     isActive={index === activePageIndex}
                     onClick={() => onThumbnailClick(index)}
-                    onPageInfoChange={onPageInfochange}
+                    onPageInfoChange={onPageInfoChange}
                     onRotate={() => onRotatePage(index)}
                 />
                 </div>
             ))}
              {isPdfLoaded && (
-                <button className="w-32 h-10 flex items-center justify-center rounded-full bg-blue-100 text-blue-700 hover:bg-blue-200 transition-colors">
+                <button className="w-32 h-10 flex items-center justify-center rounded-full bg-blue-100 text-blue-700 hover:bg-blue-200 transition-colors my-2">
                     <Plus className="h-5 w-5" />
                 </button>
              )}
