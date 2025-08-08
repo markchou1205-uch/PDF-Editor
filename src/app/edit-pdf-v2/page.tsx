@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -5,7 +6,7 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import * as pdfjs from "pdfjs-dist";
 import { Toolbar } from "./components/Toolbar";
 import { ThumbnailSidebar } from "./components/ThumbnailSidebar";
-import { PdfViewer } from "./components/PdfViewer";
+import { PdfPage } from "./components/PdfPage";
 import { extractPageInfos } from "./lib/pdf-loader";
 import { rotatePage as rotatePageLogic } from "./lib/page-rotator";
 import type { PageInfo } from "./types";
@@ -13,7 +14,6 @@ import { useToast } from "@/hooks/use-toast";
 import { Loader2, UploadCloud } from "lucide-react";
 import { Toaster } from "@/components/ui/toaster";
 
-// Use a CDN for the worker to avoid build issues.
 if (typeof window !== "undefined") {
   pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
 }
@@ -24,6 +24,7 @@ export default function EditPdfPage() {
   const [activePageIndex, setActivePageIndex] = React.useState<number>(0);
   const [isLoading, setIsLoading] = React.useState(false);
   const { toast } = useToast();
+  const mainContainerRef = React.useRef<HTMLDivElement>(null);
 
   const handleFileSelect = async (file: File | null) => {
     if (!file) return;
@@ -69,6 +70,17 @@ export default function EditPdfPage() {
     setPageInfos(newPageInfos);
   };
 
+  const handleThumbnailClick = (index: number) => {
+    setActivePageIndex(index);
+    const pageElement = document.getElementById(`page-${index + 1}`);
+    if (pageElement && mainContainerRef.current) {
+      mainContainerRef.current.scrollTo({
+        top: pageElement.offsetTop - 20, // Add some offset
+        behavior: 'smooth'
+      });
+    }
+  };
+
   const handlePageInfoChange = (index: number, pageInfo: PageInfo) => {
     setPageInfos(prev => {
         const newPageInfos = [...prev];
@@ -76,8 +88,6 @@ export default function EditPdfPage() {
         return newPageInfos;
     })
   }
-  
-  const activePageInfo = pageInfos[activePageIndex];
 
   return (
     <div className="flex flex-col h-screen w-full bg-secondary text-foreground overflow-hidden">
@@ -94,16 +104,18 @@ export default function EditPdfPage() {
               pdfDoc={pdfDoc}
               pageInfos={pageInfos}
               activePageIndex={activePageIndex}
-              onThumbnailClick={setActivePageIndex}
+              onThumbnailClick={handleThumbnailClick}
               onPageInfoChange={handlePageInfoChange}
             />
-            <div className="flex-1 overflow-auto p-4 md:p-8">
-              {activePageInfo && 
-                <PdfViewer
+            <div ref={mainContainerRef} className="flex-1 overflow-auto p-4 md:p-8 space-y-8">
+              {pageInfos.map((pageInfo, index) => (
+                <PdfPage
+                  key={pageInfo.pageNumber}
                   pdfDoc={pdfDoc}
-                  pageInfo={activePageInfo}
+                  pageInfo={pageInfo}
+                  onVisible={() => setActivePageIndex(index)}
                 />
-              }
+              ))}
             </div>
           </>
         ) : (
