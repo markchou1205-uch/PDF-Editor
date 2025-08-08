@@ -99,17 +99,17 @@ export function PdfPage({ pdfDoc, pageInfo, scale }: PdfPageProps) {
   }, [scale, rotation]);
 
 
-  // Determine if the page is rotated to a landscape orientation
-  const isLandscape = rotation % 180 !== 0;
-
-  // We use a high-res scale for the viewport to get crisp dimensions
+  const isRotated = pageInfo.rotation % 180 !== 0;
+  
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  const baseWidth = pageInfo.width / (2 * dpr);
-  const baseHeight = pageInfo.height / (2 * dpr);
+  const originalWidth = pageInfo.width / (2 * dpr);
+  const originalHeight = pageInfo.height / (2 * dpr);
+  
+  const displayWidth = originalWidth * scale;
+  const displayHeight = originalHeight * scale;
 
-  // Swap width and height for the outer container if rotated
-  const containerWidth = (isLandscape ? baseHeight : baseWidth) * scale;
-  const containerHeight = (isLandscape ? baseWidth : baseHeight) * scale;
+  const containerWidth = isRotated ? displayHeight : displayWidth;
+  const containerHeight = isRotated ? displayWidth : displayHeight;
 
   return (
     <div 
@@ -123,23 +123,16 @@ export function PdfPage({ pdfDoc, pageInfo, scale }: PdfPageProps) {
     >
         <div 
           style={{ 
-            width: baseWidth, 
-            height: baseHeight,
+            width: displayWidth,
+            height: displayHeight,
             position: 'absolute',
             top: '50%',
             left: '50%',
-            transform: `translate(-50%, -50%) scale(${scale})`,
+            transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
             transformOrigin: 'center center',
           }}
         >
-          <div style={{
-            width: '100%',
-            height: '100%',
-            transform: `rotate(${rotation}deg)`,
-            transformOrigin: 'center center'
-          }}>
-             <canvas ref={canvasRef} className="rounded-sm" style={{ width: '100%', height: '100%' }} />
-          </div>
+          <canvas ref={canvasRef} className="rounded-sm" style={{ width: '100%', height: '100%' }} />
         </div>
       {(isRendering || !hasBeenRendered) && (
           <div className="absolute inset-0 bg-white/50 flex items-center justify-center">

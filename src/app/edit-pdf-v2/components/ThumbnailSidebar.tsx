@@ -75,15 +75,18 @@ function Thumbnail({
       setHasThumbnailBeenGenerated(false);
   }, [rotation]);
 
-  const isLandscape = rotation % 180 !== 0;
+  const isRotated = pageInfo.rotation % 180 !== 0;
+  
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  const baseWidth = pageInfo.width / (2 * dpr);
-  const baseHeight = pageInfo.height / (2 * dpr);
-  
-  const aspectRatio = baseWidth / baseHeight;
-  
-  const thumbContainerWidth = 140;
-  const thumbContainerHeight = isLandscape ? thumbContainerWidth / aspectRatio : thumbContainerWidth * aspectRatio;
+  const originalWidth = pageInfo.width / (2 * dpr);
+  const originalHeight = pageInfo.height / (2 * dpr);
+
+  const aspectRatio = originalWidth / originalHeight;
+  const thumbWidth = 140;
+  const thumbHeight = thumbWidth / aspectRatio;
+
+  const containerWidth = isRotated ? thumbHeight : thumbWidth;
+  const containerHeight = isRotated ? thumbWidth : thumbHeight;
 
 
   return (
@@ -94,36 +97,36 @@ function Thumbnail({
       )}
     >
         <div className="relative group w-[140px]">
-            <button onClick={onClick} className={cn("w-full bg-white rounded-md border-2 shadow-sm overflow-hidden flex items-center justify-center transition-all duration-300",
-             isActive ? "border-blue-600" : "border-transparent"
-             )}>
+            <button 
+                onClick={onClick} 
+                className={cn("w-full bg-white rounded-md border-2 shadow-sm overflow-hidden flex items-center justify-center transition-all duration-300",
+                    isActive ? "border-blue-600" : "border-transparent"
+                )}
+                style={{
+                    width: containerWidth,
+                    height: containerHeight,
+                    margin: '0 auto'
+                }}
+             >
                 <div 
                     className="relative"
                     style={{
-                        width: `${thumbContainerWidth}px`,
-                        height: isLandscape ? `${thumbContainerWidth / aspectRatio}px` : `${thumbContainerWidth * aspectRatio}px`,
+                        width: thumbWidth,
+                        height: thumbHeight,
+                        transform: `rotate(${rotation}deg)`,
+                        transformOrigin: 'center center',
                     }}
                 >
-                    <div
-                        className="absolute inset-0"
-                        style={{
-                            transform: `rotate(${rotation}deg)`,
-                            transformOrigin: 'center center',
-                            width: '100%',
-                            height: '100%'
-                        }}
-                    >
-                        {pageInfo.thumbnailDataUrl ? (
-                        <Image
-                            src={pageInfo.thumbnailDataUrl}
-                            alt={`Thumbnail of page ${pageInfo.pageNumber}`}
-                            layout="fill"
-                            objectFit="contain"
-                        />
-                        ) : (
-                        <Skeleton className="w-full h-full" />
-                        )}
-                    </div>
+                    {pageInfo.thumbnailDataUrl ? (
+                    <Image
+                        src={pageInfo.thumbnailDataUrl}
+                        alt={`Thumbnail of page ${pageInfo.pageNumber}`}
+                        layout="fill"
+                        objectFit="contain"
+                    />
+                    ) : (
+                    <Skeleton className="w-full h-full" />
+                    )}
                 </div>
             </button>
             <div className="absolute bottom-2 right-2 hidden group-hover:flex gap-1">
