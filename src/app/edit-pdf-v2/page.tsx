@@ -7,7 +7,6 @@ import * as pdfjs from "pdfjs-dist";
 
 import { useToast } from "@/hooks/use-toast";
 import { Toaster } from "@/components/ui/toaster";
-import { MainSidebar } from "./components/MainSidebar";
 import { ThumbnailSidebar } from "./components/ThumbnailSidebar";
 import { EditorHeader } from "./components/EditorHeader";
 import { PdfPage } from "./components/PdfPage";
@@ -158,7 +157,6 @@ export default function EditPdfPage() {
   return (
     <div className="flex h-screen w-full bg-slate-50 text-foreground overflow-hidden font-sans">
        <Toaster />
-       <MainSidebar />
       <div className="flex flex-1 flex-col overflow-hidden">
         <EditorHeader 
             onFileSelect={handleFileSelect} 
