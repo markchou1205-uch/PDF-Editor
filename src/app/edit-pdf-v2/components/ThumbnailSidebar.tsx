@@ -97,7 +97,7 @@ function Thumbnail({
     <div
       ref={ref}
       className={cn(
-        "flex flex-col items-center gap-2 p-2 w-full",
+        "flex flex-col items-center gap-2 py-2 w-full",
       )}
     >
         <div 
@@ -169,7 +169,7 @@ export function ThumbnailSidebar({
   }, [activePageIndex]);
 
   return (
-    <aside className="hidden md:flex flex-col w-[220px] bg-slate-100 border-r border-slate-200">
+    <aside className="hidden md:flex flex-col w-[200px] bg-slate-100 border-r border-slate-200">
         <div className="p-3 border-b border-slate-200">
             <div className="flex items-center gap-2">
                  <Button variant="ghost" size="icon" className="h-8 w-8">
@@ -191,7 +191,7 @@ export function ThumbnailSidebar({
             )}
         </div>
       <ScrollArea className="flex-1">
-        <div className="p-2 pt-4 space-y-2 flex flex-col items-center">
+        <div className="pt-4 space-y-2 flex flex-col items-center">
             {isPdfLoaded && pdfDoc && pageInfos.map((page, index) => (
                 <div key={`${page.pageNumber}-${page.rotation}`} ref={index === activePageIndex ? activeThumbnailRef : null}>
                 <Thumbnail
