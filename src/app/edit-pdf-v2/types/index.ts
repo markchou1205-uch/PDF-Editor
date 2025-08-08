@@ -29,4 +29,18 @@ export interface TextBox {
     styles: TextStyle;
 }
 
+export interface Shape {
+    id: string;
+    type: 'line' | 'arrow' | 'rectangle' | 'circle' | 'triangle' | 'freehand';
+    pageIndex: number;
+    points: {x: number, y: number}[];
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    stroke: string;
+    fill: string;
+    strokeWidth: number;
+}
+
     

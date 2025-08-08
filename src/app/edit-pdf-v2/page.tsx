@@ -12,19 +12,21 @@ import { EditorHeader } from "./components/EditorHeader";
 import { PdfPage } from "./components/PdfPage";
 import { extractPageInfos } from "./lib/pdf-loader";
 import { rotatePage as rotatePageLogic } from "./lib/page-rotator";
-import type { PageInfo, TextBox } from "./types";
+import type { PageInfo, TextBox, Shape } from "./types";
 import { Loader2, UploadCloud } from "lucide-react";
 import { PaginationControls } from "./components/PaginationControls";
 import { EditorToolbar } from "./components/EditorToolbar";
 import { ThumbnailGrid } from "./components/ThumbnailGrid";
 import { DraggableTextBox } from "./components/DraggableTextBox";
 import { FloatingToolbar } from "./components/FloatingToolbar";
+import { FloatingShapeToolbar } from "./components/FloatingShapeToolbar";
+import { DraggableShape } from "./components/DraggableShape";
 
 if (typeof window !== "undefined") {
   pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
 }
 
-export type EditorMode = "select" | "pan" | "text" | "draw";
+export type EditorMode = "select" | "pan" | "text" | "shape";
 
 export default function EditPdfPage() {
   const [pdfDoc, setPdfDoc] = React.useState<PDFDocumentProxy | null>(null);
@@ -38,6 +40,9 @@ export default function EditPdfPage() {
   const [editorMode, setEditorMode] = React.useState<EditorMode>("select");
   const [textBoxes, setTextBoxes] = React.useState<TextBox[]>([]);
   const [activeTextBoxId, setActiveTextBoxId] = React.useState<string | null>(null);
+  const [shapes, setShapes] = React.useState<Shape[]>([]);
+  const [activeShapeId, setActiveShapeId] = React.useState<string | null>(null);
+  const [drawingShape, setDrawingShape] = React.useState<Shape | null>(null);
   const editorRef = React.useRef<HTMLDivElement>(null);
 
   const { toast } = useToast();
@@ -59,6 +64,9 @@ export default function EditPdfPage() {
     setPageInfos([]);
     setTextBoxes([]);
     setActiveTextBoxId(null);
+    setShapes([]);
+    setActiveShapeId(null);
+    setDrawingShape(null);
     setScale(1);
     setFileName(file.name);
     setSelectedPages(new Set());
@@ -176,20 +184,101 @@ export default function EditPdfPage() {
   const activeTextBox = React.useMemo(() => {
     return textBoxes.find(tb => tb.id === activeTextBoxId) || null;
   }, [textBoxes, activeTextBoxId]);
+  
+  const activeShape = React.useMemo(() => {
+    return shapes.find(s => s.id === activeShapeId) || null;
+  }, [shapes, activeShapeId]);
+
+  const updateShape = (id: string, newProps: Partial<Shape>) => {
+      setShapes(prev => prev.map(s => s.id === id ? {...s, ...newProps} : s));
+  }
+  
+  const deleteShape = (id: string) => {
+      setShapes(prev => prev.filter(s => s.id !== id));
+      setActiveShapeId(null);
+  }
 
   const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    // Check if the click target or its parents have a 'data-draggable-textbox' attribute.
-    // If so, it means we clicked inside a textbox or its controls.
     let target = e.target as HTMLElement | null;
     while(target) {
-        if (target.dataset.draggableTextbox) {
+        if (target.dataset.draggableTextbox || target.dataset.draggableShape) {
             return;
         }
         target = target.parentElement;
     }
-    // If the loop completes, it means we clicked outside any textbox.
     setActiveTextBoxId(null);
+    setActiveShapeId(null);
   }
+  
+  const handleEditorModeChange = (mode: EditorMode, shapeType?: Shape['type']) => {
+    setEditorMode(mode);
+    if(mode === 'shape' && shapeType){
+      setDrawingShape({
+        id: `shape-preview-${Date.now()}`,
+        type: shapeType,
+        pageIndex: -1,
+        points: [],
+        x: 0, y: 0, width: 0, height: 0,
+        stroke: '#000000',
+        fill: 'transparent',
+        strokeWidth: 2,
+      })
+    } else {
+      setDrawingShape(null);
+    }
+  }
+  
+  const handlePageMouseDown = (pageIndex: number, x: number, y: number) => {
+    if(editorMode === 'text'){
+      handleAddTextBox(pageIndex, x, y);
+    } else if (editorMode === 'shape' && drawingShape) {
+       setDrawingShape({
+        ...drawingShape,
+        pageIndex,
+        x,
+        y,
+        points: [{x, y}]
+      });
+    }
+  }
+  
+  const handlePageMouseMove = (pageIndex: number, x: number, y: number) => {
+    if(editorMode === 'shape' && drawingShape && drawingShape.points.length > 0) {
+      const startPoint = drawingShape.points[0];
+      const newWidth = Math.abs(x - startPoint.x);
+      const newHeight = Math.abs(y - startPoint.y);
+      const newX = Math.min(x, startPoint.x);
+      const newY = Math.min(y, startPoint.y);
+      
+      let updatedPoints = drawingShape.points;
+      if (drawingShape.type === 'line' || drawingShape.type === 'arrow') {
+        updatedPoints = [startPoint, {x, y}]
+      }
+      
+      setDrawingShape({
+        ...drawingShape,
+        x: newX,
+        y: newY,
+        width: newWidth,
+        height: newHeight,
+        points: updatedPoints,
+      });
+    }
+  }
+  
+  const handlePageMouseUp = (pageIndex: number, x: number, y: number) => {
+     if(editorMode === 'shape' && drawingShape && drawingShape.points.length > 0) {
+       const newShape: Shape = {
+         ...drawingShape,
+         id: `shape-${Date.now()}`,
+       }
+       setShapes(prev => [...prev, newShape]);
+       setActiveShapeId(newShape.id);
+       setDrawingShape(null);
+       setEditorMode('select');
+     }
+  }
+
 
   // Effect to handle scroll-based active page detection
   React.useEffect(() => {
@@ -270,7 +359,7 @@ export default function EditPdfPage() {
                     viewMode={viewMode}
                     onViewModeChange={setViewMode}
                     editorMode={editorMode}
-                    onEditorModeChange={setEditorMode}
+                    onEditorModeChange={handleEditorModeChange}
                 />
                 {activeTextBox && (
                     <FloatingToolbar
@@ -279,12 +368,18 @@ export default function EditPdfPage() {
                         editorRef={editorRef}
                     />
                 )}
+                {activeShape && (
+                    <FloatingShapeToolbar
+                        shape={activeShape}
+                        onStyleChange={(newStyles) => updateShape(activeShape.id, newStyles)}
+                    />
+                )}
                 {viewMode === 'editor' ? (
                   <>
                   <div 
                     ref={mainContainerRef} 
                     className="flex-1 overflow-auto bg-secondary p-4 md:p-8"
-                    style={{cursor: editorMode === 'text' ? 'text' : 'default'}}
+                    style={{cursor: editorMode === 'text' ? 'text' : editorMode === 'shape' ? 'crosshair' : 'default'}}
                   >
                     <div className="flex flex-col items-center">
                       {pageInfos.map((pageInfo, index) => (
@@ -297,7 +392,9 @@ export default function EditPdfPage() {
                             pdfDoc={pdfDoc}
                             pageInfo={pageInfo}
                             scale={scale}
-                            onCanvasClick={handleAddTextBox}
+                            onCanvasMouseDown={handlePageMouseDown}
+                            onCanvasMouseMove={handlePageMouseMove}
+                            onCanvasMouseUp={handlePageMouseUp}
                           />
                           {textBoxes.filter(tb => tb.pageIndex === index).map(tb => (
                               <DraggableTextBox
@@ -305,12 +402,32 @@ export default function EditPdfPage() {
                                   textBox={tb}
                                   scale={scale}
                                   onUpdate={updateTextBox}
-                                  onSelect={() => setActiveTextBoxId(tb.id)}
+                                  onSelect={() => {
+                                    setActiveTextBoxId(tb.id);
+                                    setActiveShapeId(null);
+                                  }}
                                   onDelete={deleteTextBox}
                                   isActive={tb.id === activeTextBoxId}
                                   editorRef={tb.id === activeTextBoxId ? editorRef : undefined}
                               />
                           ))}
+                          {shapes.filter(s => s.pageIndex === index).map(s => (
+                              <DraggableShape
+                                key={s.id}
+                                shape={s}
+                                scale={scale}
+                                onUpdate={updateShape}
+                                onSelect={() => {
+                                  setActiveShapeId(s.id);
+                                  setActiveTextBoxId(null);
+                                }}
+                                onDelete={deleteShape}
+                                isActive={s.id === activeShapeId}
+                              />
+                          ))}
+                          {drawingShape && drawingShape.pageIndex === index && (
+                             <DraggableShape shape={drawingShape} scale={scale} onUpdate={() => {}} onSelect={() => {}} onDelete={() => {}} isActive={false} />
+                          )}
                         </div>
                       ))}
                     </div>
@@ -360,3 +477,5 @@ export default function EditPdfPage() {
     </div>
   );
 }
+
+    

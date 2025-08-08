@@ -11,11 +11,14 @@ interface PdfPageProps {
   pdfDoc: PDFDocumentProxy;
   pageInfo: PageInfo;
   scale: number;
-  onCanvasClick: (pageIndex: number, x: number, y: number) => void;
+  onCanvasMouseDown: (pageIndex: number, x: number, y: number) => void;
+  onCanvasMouseMove: (pageIndex: number, x: number, y: number) => void;
+  onCanvasMouseUp: (pageIndex: number, x: number, y: number) => void;
 }
 
-export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasClick }: PdfPageProps) {
+export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMouseMove, onCanvasMouseUp }: PdfPageProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
+  const pageContainerRef = React.useRef<HTMLDivElement>(null);
   const [isRendering, setIsRendering] = React.useState(false);
   const [hasBeenRendered, setHasBeenRendered] = React.useState(false);
   const renderTaskRef = React.useRef<RenderTask | null>(null);
@@ -112,11 +115,12 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasClick }: PdfPageProps
   const containerWidth = isRotated ? displayHeight : displayWidth;
   const containerHeight = isRotated ? displayWidth : displayHeight;
   
-  const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-      const rect = e.currentTarget.getBoundingClientRect();
+  const handleEvent = (handler: (pageIndex: number, x: number, y: number) => void) => (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!pageContainerRef.current) return;
+      const rect = pageContainerRef.current.getBoundingClientRect();
       const x = (e.clientX - rect.left) / scale;
       const y = (e.clientY - rect.top) / scale;
-      onCanvasClick(pageInfo.pageNumber - 1, x, y);
+      handler(pageInfo.pageNumber - 1, x, y);
   }
 
   return (
@@ -130,6 +134,7 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasClick }: PdfPageProps
       }}
     >
         <div 
+          ref={pageContainerRef}
           style={{ 
             width: displayWidth,
             height: displayHeight,
@@ -139,12 +144,14 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasClick }: PdfPageProps
             transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
             transformOrigin: 'center center',
           }}
+          onMouseDown={handleEvent(onCanvasMouseDown)}
+          onMouseMove={handleEvent(onCanvasMouseMove)}
+          onMouseUp={handleEvent(onCanvasMouseUp)}
         >
           <canvas 
             ref={canvasRef} 
             className="rounded-sm" 
-            style={{ width: '100%', height: '100%' }}
-            onClick={handleCanvasClick}
+            style={{ width: '100%', height: '100%', pointerEvents: 'none' }}
           />
         </div>
       {(isRendering || !hasBeenRendered) && (
