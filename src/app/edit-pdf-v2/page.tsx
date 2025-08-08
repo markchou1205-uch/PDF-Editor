@@ -12,16 +12,19 @@ import { EditorHeader } from "./components/EditorHeader";
 import { PdfPage } from "./components/PdfPage";
 import { extractPageInfos } from "./lib/pdf-loader";
 import { rotatePage as rotatePageLogic } from "./lib/page-rotator";
-import type { PageInfo } from "./types";
+import type { PageInfo, TextBox } from "./types";
 import { Loader2, UploadCloud } from "lucide-react";
 import { PaginationControls } from "./components/PaginationControls";
 import { EditorToolbar } from "./components/EditorToolbar";
 import { ThumbnailGrid } from "./components/ThumbnailGrid";
-
+import { DraggableTextBox } from "./components/DraggableTextBox";
+import { FloatingToolbar } from "./components/FloatingToolbar";
 
 if (typeof window !== "undefined") {
   pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
 }
+
+export type EditorMode = "select" | "pan" | "text" | "draw";
 
 export default function EditPdfPage() {
   const [pdfDoc, setPdfDoc] = React.useState<PDFDocumentProxy | null>(null);
@@ -32,6 +35,10 @@ export default function EditPdfPage() {
   const [fileName, setFileName] = React.useState<string | null>(null);
   const [viewMode, setViewMode] = React.useState<'editor' | 'thumbnail'>('editor');
   const [selectedPages, setSelectedPages] = React.useState<Set<number>>(new Set());
+  const [editorMode, setEditorMode] = React.useState<EditorMode>("select");
+  const [textBoxes, setTextBoxes] = React.useState<TextBox[]>([]);
+  const [activeTextBoxId, setActiveTextBoxId] = React.useState<string | null>(null);
+
   const { toast } = useToast();
   const mainContainerRef = React.useRef<HTMLDivElement>(null);
 
@@ -49,6 +56,8 @@ export default function EditPdfPage() {
     setIsLoading(true);
     setActivePageIndex(0);
     setPageInfos([]);
+    setTextBoxes([]);
+    setActiveTextBoxId(null);
     setScale(1);
     setFileName(file.name);
     setSelectedPages(new Set());
@@ -99,10 +108,10 @@ export default function EditPdfPage() {
   };
 
   const handleThumbnailClick = (index: number) => {
-    setActivePageIndex(index);
     if (viewMode === 'thumbnail') {
         handleTogglePageSelection(index);
     } else {
+        setActivePageIndex(index);
         scrollToPage(index);
     }
   };
@@ -120,13 +129,54 @@ export default function EditPdfPage() {
     }
   }
 
-
   const handlePageInfoChange = (index: number, pageInfo: PageInfo) => {
     setPageInfos(prev => {
         const newPageInfos = [...prev];
         newPageInfos[index] = pageInfo;
         return newPageInfos;
     })
+  }
+  
+  const handleAddTextBox = (pageIndex: number, x: number, y: number) => {
+    if(editorMode !== 'text') return;
+    const newTextBox: TextBox = {
+        id: `text-${Date.now()}`,
+        pageIndex,
+        x,
+        y,
+        width: 150,
+        height: 40,
+        content: "Type here...",
+        styles: {
+            fontSize: 16,
+            fontFamily: "Arial",
+            color: "#000000",
+            bold: false,
+            italic: false,
+            underline: false,
+            strikethrough: false,
+            highlight: "transparent"
+        }
+    }
+    setTextBoxes(prev => [...prev, newTextBox]);
+    setActiveTextBoxId(newTextBox.id);
+    setEditorMode("select");
+  }
+
+  const updateTextBox = (id: string, newProps: Partial<TextBox>) => {
+      setTextBoxes(prev => prev.map(tb => tb.id === id ? {...tb, ...newProps} : tb));
+  }
+
+  const activeTextBox = React.useMemo(() => {
+    return textBoxes.find(tb => tb.id === activeTextBoxId) || null;
+  }, [textBoxes, activeTextBoxId]);
+
+  const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {
+      // If the click is on the container itself and not on a child (like a textbox),
+      // then deselect the active text box.
+      if(e.target === e.currentTarget) {
+          setActiveTextBoxId(null);
+      }
   }
 
   // Effect to handle scroll-based active page detection
@@ -169,8 +219,7 @@ export default function EditPdfPage() {
     };
 
     container.addEventListener('scroll', handleScroll);
-    // Initial check
-    handleScroll();
+    handleScroll(); // Initial check
 
     return () => {
       clearTimeout(timeoutId);
@@ -208,21 +257,46 @@ export default function EditPdfPage() {
                     canRotate={!!pdfDoc}
                     viewMode={viewMode}
                     onViewModeChange={setViewMode}
+                    editorMode={editorMode}
+                    onEditorModeChange={setEditorMode}
                 />
+                {activeTextBox && (
+                    <FloatingToolbar
+                        textBox={activeTextBox}
+                        onStyleChange={(newStyles) => updateTextBox(activeTextBox.id, { styles: {...activeTextBox.styles, ...newStyles} })}
+                    />
+                )}
                 {viewMode === 'editor' ? (
                   <>
-                  <div ref={mainContainerRef} className="flex-1 overflow-auto bg-secondary p-4 md:p-8">
+                  <div 
+                    ref={mainContainerRef} 
+                    className="flex-1 overflow-auto bg-secondary p-4 md:p-8"
+                    style={{cursor: editorMode === 'text' ? 'text' : 'default'}}
+                    onClick={handleContainerClick}
+                  >
                     <div className="flex flex-col items-center">
                       {pageInfos.map((pageInfo, index) => (
                         <div
                           key={`${pageInfo.pageNumber}-${pageInfo.rotation}`}
-                          className="mb-4"
+                          className="mb-4 relative"
+                          id={`page-container-${index + 1}`}
                         >
                           <PdfPage
                             pdfDoc={pdfDoc}
                             pageInfo={pageInfo}
                             scale={scale}
+                            onCanvasClick={handleAddTextBox}
                           />
+                          {textBoxes.filter(tb => tb.pageIndex === index).map(tb => (
+                              <DraggableTextBox
+                                  key={tb.id}
+                                  textBox={tb}
+                                  scale={scale}
+                                  onUpdate={updateTextBox}
+                                  onSelect={() => setActiveTextBoxId(tb.id)}
+                                  isActive={tb.id === activeTextBoxId}
+                              />
+                          ))}
                         </div>
                       ))}
                     </div>
@@ -272,3 +346,6 @@ export default function EditPdfPage() {
     </div>
   );
 }
+
+
+    

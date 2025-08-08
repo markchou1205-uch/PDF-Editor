@@ -16,15 +16,29 @@ import {
   LayoutGrid,
   Sidebar,
 } from 'lucide-react';
+import type { EditorMode } from '../page';
+import { cn } from '@/lib/utils';
 
 interface EditorToolbarProps {
     onRotate: () => void;
     canRotate: boolean;
     viewMode: 'editor' | 'thumbnail';
     onViewModeChange: (mode: 'editor' | 'thumbnail') => void;
+    editorMode: EditorMode;
+    onEditorModeChange: (mode: EditorMode) => void;
 }
 
-export function EditorToolbar({ onRotate, canRotate, viewMode, onViewModeChange }: EditorToolbarProps) {
+export function EditorToolbar({
+  onRotate,
+  canRotate,
+  viewMode,
+  onViewModeChange,
+  editorMode,
+  onEditorModeChange
+}: EditorToolbarProps) {
+    
+    const setMode = (mode: EditorMode) => () => onEditorModeChange(mode);
+
   return (
     <div className="bg-white border-b p-2 flex items-center justify-between gap-4 z-10 px-4">
         <div className="flex items-center gap-4">
@@ -38,13 +52,13 @@ export function EditorToolbar({ onRotate, canRotate, viewMode, onViewModeChange 
                 </TabsList>
             </Tabs>
             <div className="flex items-center gap-1">
-                <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600">
+                <Button variant="ghost" size="icon" className={cn("h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600", editorMode === 'pan' && 'bg-blue-600 text-white hover:bg-blue-700')} onClick={setMode('pan')}>
                     <Hand className="h-5 w-5" />
                 </Button>
-                <Button variant="ghost" size="icon" className="h-9 w-9 text-white bg-blue-600 hover:bg-blue-700">
+                <Button variant="ghost" size="icon" className={cn("h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600", editorMode === 'select' && 'bg-blue-600 text-white hover:bg-blue-700')} onClick={setMode('select')}>
                     <MousePointer className="h-5 w-5" />
                 </Button>
-                <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600">
+                <Button variant="ghost" size="icon" className={cn("h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600", editorMode === 'text' && 'bg-blue-600 text-white hover:bg-blue-700')} onClick={setMode('text')}>
                     <Type className="h-5 w-5" />
                 </Button>
                 <div className="flex items-center">
@@ -93,3 +107,5 @@ export function EditorToolbar({ onRotate, canRotate, viewMode, onViewModeChange 
     </div>
   );
 }
+
+    
