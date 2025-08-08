@@ -122,60 +122,42 @@ export function DraggableShape({
         // Handle resizing based on the handle being dragged
         if (isResizing.includes("r")) {
           newWidth += dx;
-          if (type === 'line' || type === 'arrow') {
-            endPoint.x += dx;
-          }
         }
         if (isResizing.includes("l")) {
           newWidth -= dx;
           newX += dx;
-           if (type === 'line' || type === 'arrow') {
-            startPoint.x += dx;
-          }
         }
         if (isResizing.includes("b")) {
           newHeight += dy;
-           if (type === 'line' || type === 'arrow') {
-            endPoint.y += dy;
-          }
         }
         if (isResizing.includes("t")) {
           newHeight -= dy;
           newY += dy;
-          if (type === 'line' || type === 'arrow') {
-            startPoint.y += dy;
-          }
-        }
-        
-        // Ensure dimensions are positive
-        if(newWidth < 0) {
-            newWidth = Math.abs(newWidth);
-            newX -= newWidth;
-        }
-         if(newHeight < 0) {
-            newHeight = Math.abs(newHeight);
-            newY -= newHeight;
         }
 
         let updatePayload: Partial<Shape> = {
-            width: Math.max(newWidth, 1),
-            height: Math.max(newHeight, 1),
-            x: newX,
-            y: newY,
+            width: Math.abs(newWidth),
+            height: Math.abs(newHeight),
+            x: newWidth < 0 ? newX + newWidth : newX,
+            y: newHeight < 0 ? newY + newHeight : newY,
         };
+        
+        if (type === 'line' || type === 'arrow') {
+            const originalStart = points[0];
+            const originalEnd = points[1];
 
-        if(type === 'line' || type === 'arrow') {
-            const finalPoints = [
-              { x: Math.min(startPoint.x, endPoint.x), y: Math.min(startPoint.y, endPoint.y) },
-              { x: Math.max(startPoint.x, endPoint.x), y: Math.max(startPoint.y, endPoint.y) }
-            ];
-
-            updatePayload.points = [startPoint, endPoint];
-            updatePayload.x = Math.min(startPoint.x, endPoint.x);
-            updatePayload.y = Math.min(startPoint.y, endPoint.y);
-            updatePayload.width = Math.abs(endPoint.x - startPoint.x);
-            updatePayload.height = Math.abs(endPoint.y - startPoint.y);
+            if (isResizing.includes("l")) { originalStart.x += dx; }
+            if (isResizing.includes("r")) { originalEnd.x += dx; }
+            if (isResizing.includes("t")) { originalStart.y += dy; }
+            if (isResizing.includes("b")) { originalEnd.y += dy; }
+            
+            updatePayload.points = [originalStart, originalEnd];
+            updatePayload.x = Math.min(originalStart.x, originalEnd.x);
+            updatePayload.y = Math.min(originalStart.y, originalEnd.y);
+            updatePayload.width = Math.abs(originalEnd.x - originalStart.x);
+            updatePayload.height = Math.abs(originalEnd.y - originalStart.y);
         }
+
 
         onUpdate(id, updatePayload);
       }
