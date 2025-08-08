@@ -79,12 +79,12 @@ function Thumbnail({
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   const originalWidth = pageInfo.width / (2 * dpr);
   const originalHeight = pageInfo.height / (2 * dpr);
-
   const aspectRatio = originalWidth / originalHeight;
-  const thumbContainerWidth = 120;
+
+  const thumbContainerWidth = 112; // container padding (p-1 * 2) = 8px; 120-8=112
   
-  const thumbWidth = aspectRatio > 1 ? thumbContainerWidth : thumbContainerWidth * aspectRatio;
-  const thumbHeight = aspectRatio > 1 ? thumbContainerWidth / aspectRatio : thumbContainerWidth;
+  const thumbWidth = aspectRatio >= 1 ? thumbContainerWidth : thumbContainerWidth * aspectRatio;
+  const thumbHeight = aspectRatio >= 1 ? thumbContainerWidth / aspectRatio : thumbContainerWidth;
 
   const isRotated = pageInfo.rotation % 180 !== 0;
   const containerWidth = isRotated ? thumbHeight : thumbWidth;
@@ -99,6 +99,10 @@ function Thumbnail({
     >
         <div 
           className="relative group flex justify-center items-center"
+           style={{
+            width: thumbContainerWidth,
+            height: thumbContainerWidth,
+          }}
         >
             <button 
                 onClick={onClick} 
@@ -165,7 +169,7 @@ export function ThumbnailSidebar({
   }, [activePageIndex]);
 
   return (
-    <aside className="hidden md:flex flex-col w-[180px] bg-slate-100 border-r border-slate-200">
+    <aside className="hidden md:flex flex-col w-[120px] bg-slate-100 border-r border-slate-200">
         <div className="p-3 border-b border-slate-200">
             <div className="flex items-center gap-2">
                  <Button variant="ghost" size="icon" className="h-8 w-8">
