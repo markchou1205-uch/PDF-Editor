@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
+import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy } from "pdfjs-dist";
 import type { PageInfo } from "../types";
 import { Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -15,21 +15,23 @@ export function PdfViewer({ pdfDoc, pageInfo }: PdfViewerProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const [isRendering, setIsRendering] = React.useState(false);
   const renderTaskRef = React.useRef<RenderTask | null>(null);
+  const pageRef = React.useRef<PDFPageProxy | null>(null);
 
   React.useEffect(() => {
-    // If there's an ongoing render, cancel it.
-    if (renderTaskRef.current) {
-      renderTaskRef.current.cancel();
-    }
+    let isCancelled = false;
 
     const renderPage = async () => {
       if (!canvasRef.current) return;
       
       setIsRendering(true);
 
-      let renderTask: RenderTask | null = null;
       try {
         const page = await pdfDoc.getPage(pageInfo.pageNumber);
+        pageRef.current = page;
+        if (isCancelled) {
+          page.cleanup();
+          return;
+        }
         
         const canvas = canvasRef.current;
         if (!canvas) {
@@ -46,7 +48,6 @@ export function PdfViewer({ pdfDoc, pageInfo }: PdfViewerProps) {
         const dpr = window.devicePixelRatio || 1;
         const scale = 2;
         
-        // We always get the viewport with 0 rotation because the rotation is handled by CSS transform
         const viewport = page.getViewport({ scale: scale * dpr, rotation: 0 });
         
         canvas.height = viewport.height;
@@ -60,27 +61,41 @@ export function PdfViewer({ pdfDoc, pageInfo }: PdfViewerProps) {
           viewport: viewport,
         };
         
-        renderTask = page.render(renderContext);
+        const renderTask = page.render(renderContext);
         renderTaskRef.current = renderTask;
 
         await renderTask.promise;
 
-        renderTaskRef.current = null;
-        setIsRendering(false);
+        if (!isCancelled) {
+          setIsRendering(false);
+        }
       } catch (error: any) {
         if (error?.name !== 'RenderingCancelledException') {
             console.error(`Failed to render page ${pageInfo.pageNumber}`, error);
         }
-        setIsRendering(false);
+        if (!isCancelled) {
+            setIsRendering(false);
+        }
+      } finally {
+        renderTaskRef.current = null;
+        if (pageRef.current) {
+          pageRef.current.cleanup();
+          pageRef.current = null;
+        }
       }
     };
 
     renderPage();
 
     return () => {
+      isCancelled = true;
       if (renderTaskRef.current) {
         renderTaskRef.current.cancel();
         renderTaskRef.current = null;
+      }
+      if (pageRef.current) {
+        pageRef.current.cleanup();
+        pageRef.current = null;
       }
     };
   }, [pdfDoc, pageInfo.pageNumber]);
