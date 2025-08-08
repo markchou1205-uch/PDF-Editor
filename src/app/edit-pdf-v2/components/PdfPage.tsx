@@ -10,10 +10,11 @@ import { useInView } from "react-intersection-observer";
 interface PdfPageProps {
   pdfDoc: PDFDocumentProxy;
   pageInfo: PageInfo;
+  scale: number;
   onVisible: () => void;
 }
 
-export function PdfPage({ pdfDoc, pageInfo, onVisible }: PdfPageProps) {
+export function PdfPage({ pdfDoc, pageInfo, scale, onVisible }: PdfPageProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const [isRendering, setIsRendering] = React.useState(false);
   const renderTaskRef = React.useRef<RenderTask | null>(null);
@@ -66,10 +67,10 @@ export function PdfPage({ pdfDoc, pageInfo, onVisible }: PdfPageProps) {
         }
 
         const dpr = window.devicePixelRatio || 1;
-        const scale = 2; // Render at a higher resolution for clarity.
+        const renderScale = 2; // Render at a higher resolution for clarity.
         
         // We always get the viewport at 0 rotation and apply rotation with CSS.
-        const viewport = page.getViewport({ scale: scale * dpr, rotation: 0 }); 
+        const viewport = page.getViewport({ scale: renderScale * dpr, rotation: 0 }); 
         
         canvas.height = viewport.height;
         canvas.width = viewport.width;
@@ -148,7 +149,7 @@ export function PdfPage({ pdfDoc, pageInfo, onVisible }: PdfPageProps) {
         style={{
           width: finalWidth,
           height: finalHeight,
-          transform: `rotate(${pageInfo.rotation}deg)`,
+          transform: `rotate(${pageInfo.rotation}deg) scale(${scale})`,
           transformOrigin: 'center center',
         }}
       >

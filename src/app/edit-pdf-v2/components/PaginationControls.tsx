@@ -15,12 +15,16 @@ interface PaginationControlsProps {
   currentPage: number;
   totalPages: number;
   onPageChange: (page: number) => void;
+  scale: number;
+  onScaleChange: (scale: number) => void;
 }
 
 export function PaginationControls({
   currentPage,
   totalPages,
   onPageChange,
+  scale,
+  onScaleChange
 }: PaginationControlsProps) {
   const handlePageInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
@@ -32,6 +36,9 @@ export function PaginationControls({
       onPageChange(page);
     }
   };
+  
+  const handleZoomIn = () => onScaleChange(Math.min(scale + 0.1, 3)); // Max zoom 300%
+  const handleZoomOut = () => onScaleChange(Math.max(scale - 0.1, 0.2)); // Min zoom 20%
 
   return (
     <div className="absolute bottom-4 left-1/2 -translate-x-1/2">
@@ -66,10 +73,13 @@ export function PaginationControls({
           <ChevronRight className="h-5 w-5" />
         </Button>
         <div className="w-px h-5 bg-white/20 mx-1"></div>
-        <Button variant="ghost" size="icon" className="h-8 w-8 text-white hover:bg-white/20 hover:text-white rounded-full">
+        <Button variant="ghost" size="icon" className="h-8 w-8 text-white hover:bg-white/20 hover:text-white rounded-full" onClick={handleZoomOut}>
           <Minus className="h-5 w-5" />
         </Button>
-        <Button variant="ghost" size="icon" className="h-8 w-8 text-white hover:bg-white/20 hover:text-white rounded-full">
+        <div className="text-sm w-12 text-center tabular-nums">
+            {Math.round(scale * 100)}%
+        </div>
+        <Button variant="ghost" size="icon" className="h-8 w-8 text-white hover:bg-white/20 hover:text-white rounded-full" onClick={handleZoomIn}>
           <Plus className="h-5 w-5" />
         </Button>
          <Button variant="ghost" size="icon" className="h-8 w-8 text-white hover:bg-white/20 hover:text-white rounded-full">

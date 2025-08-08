@@ -27,6 +27,7 @@ export default function EditPdfPage() {
   const [pdfDoc, setPdfDoc] = React.useState<PDFDocumentProxy | null>(null);
   const [pageInfos, setPageInfos] = React.useState<PageInfo[]>([]);
   const [activePageIndex, setActivePageIndex] = React.useState<number>(0);
+  const [scale, setScale] = React.useState(1);
   const [isLoading, setIsLoading] = React.useState(false);
   const { toast } = useToast();
   const mainContainerRef = React.useRef<HTMLDivElement>(null);
@@ -45,6 +46,7 @@ export default function EditPdfPage() {
     setIsLoading(true);
     setActivePageIndex(0);
     setPageInfos([]);
+    setScale(1);
     if (pdfDoc) {
       await pdfDoc.destroy();
       setPdfDoc(null);
@@ -169,6 +171,7 @@ export default function EditPdfPage() {
                       key={`${pageInfo.pageNumber}-${pageInfo.rotation}`}
                       pdfDoc={pdfDoc}
                       pageInfo={pageInfo}
+                      scale={scale}
                       onVisible={() => { /* The scroll handler is now responsible for this */ }}
                     />
                   ))}
@@ -177,6 +180,8 @@ export default function EditPdfPage() {
                     currentPage={activePageIndex + 1}
                     totalPages={pageInfos.length}
                     onPageChange={(page) => handleThumbnailClick(page - 1)}
+                    scale={scale}
+                    onScaleChange={setScale}
                  />
               </>
             ) : (
