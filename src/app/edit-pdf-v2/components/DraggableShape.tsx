@@ -111,53 +111,62 @@ export function DraggableShape({
         let newHeight = height;
         let newX = x;
         let newY = y;
-        let newPoints = [...points];
-
+        
         const dx = e.movementX / scale;
         const dy = e.movementY / scale;
         
-        const startPoint = { ...points[0] };
-        const endPoint = points.length > 1 ? { ...points[1] } : startPoint;
-        
-        // Handle resizing based on the handle being dragged
-        if (isResizing.includes("r")) {
-          newWidth += dx;
+        if (type === 'line' || type === 'arrow') {
+            const newPoints = [...points];
+            const startPoint = newPoints[0];
+            const endPoint = newPoints[1];
+
+            if (isResizing.includes("l")) startPoint.x += dx;
+            if (isResizing.includes("t")) startPoint.y += dy;
+            if (isResizing.includes("r")) endPoint.x += dx;
+            if (isResizing.includes("b")) endPoint.y += dy;
+            
+            const finalX = Math.min(startPoint.x, endPoint.x);
+            const finalY = Math.min(startPoint.y, endPoint.y);
+            const finalWidth = Math.abs(startPoint.x - endPoint.x);
+            const finalHeight = Math.abs(startPoint.y - endPoint.y);
+
+            onUpdate(id, {
+                points: newPoints,
+                x: finalX,
+                y: finalY,
+                width: finalWidth,
+                height: finalHeight
+            });
+            return;
         }
+
+        // Handle resizing for shapes other than lines/arrows
+        if (isResizing.includes("r")) newWidth += dx;
+        if (isResizing.includes("b")) newHeight += dy;
         if (isResizing.includes("l")) {
-          newWidth -= dx;
-          newX += dx;
-        }
-        if (isResizing.includes("b")) {
-          newHeight += dy;
+            newWidth -= dx;
+            newX += dx;
         }
         if (isResizing.includes("t")) {
-          newHeight -= dy;
-          newY += dy;
+            newHeight -= dy;
+            newY += dy;
         }
 
-        let updatePayload: Partial<Shape> = {
-            width: Math.abs(newWidth),
-            height: Math.abs(newHeight),
-            x: newWidth < 0 ? newX + newWidth : newX,
-            y: newHeight < 0 ? newY + newHeight : newY,
+        const updatePayload: Partial<Shape> = {
+          width: newWidth,
+          height: newHeight,
+          x: newX,
+          y: newY,
         };
-        
-        if (type === 'line' || type === 'arrow') {
-            const originalStart = points[0];
-            const originalEnd = points[1];
 
-            if (isResizing.includes("l")) { originalStart.x += dx; }
-            if (isResizing.includes("r")) { originalEnd.x += dx; }
-            if (isResizing.includes("t")) { originalStart.y += dy; }
-            if (isResizing.includes("b")) { originalEnd.y += dy; }
-            
-            updatePayload.points = [originalStart, originalEnd];
-            updatePayload.x = Math.min(originalStart.x, originalEnd.x);
-            updatePayload.y = Math.min(originalStart.y, originalEnd.y);
-            updatePayload.width = Math.abs(originalEnd.x - originalStart.x);
-            updatePayload.height = Math.abs(originalEnd.y - originalStart.y);
+        if (newWidth < 0) {
+            updatePayload.x = newX + newWidth;
+            updatePayload.width = Math.abs(newWidth);
         }
-
+        if (newHeight < 0) {
+            updatePayload.y = newY + newHeight;
+            updatePayload.height = Math.abs(newHeight);
+        }
 
         onUpdate(id, updatePayload);
       }
@@ -185,12 +194,19 @@ export function DraggableShape({
   }, [isDragging, isResizing, handleMouseMove, handleMouseUp]);
 
   const path = getShapePath(shape);
-  const resizeHandles = [
-    { position: 'top-left', cursor: 'nwse-resize', 'data-resize': 'tl' },
-    { position: 'top-right', cursor: 'nesw-resize', 'data-resize': 'tr' },
-    { position: 'bottom-left', cursor: 'nesw-resize', 'data-resize': 'bl' },
-    { position: 'bottom-right', cursor: 'nwse-resize', 'data-resize': 'br' },
-  ];
+
+  const resizeHandles = (type === 'line' || type === 'arrow') 
+    ? [
+        { position: 'top-left', cursor: 'nwse-resize', 'data-resize': 'tl' },
+        { position: 'bottom-right', cursor: 'nwse-resize', 'data-resize': 'br' },
+      ]
+    : [
+        { position: 'top-left', cursor: 'nwse-resize', 'data-resize': 'tl' },
+        { position: 'top-right', cursor: 'nesw-resize', 'data-resize': 'tr' },
+        { position: 'bottom-left', cursor: 'nesw-resize', 'data-resize': 'bl' },
+        { position: 'bottom-right', cursor: 'nwse-resize', 'data-resize': 'br' },
+      ];
+
 
   return (
     <div
