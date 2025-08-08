@@ -212,24 +212,18 @@ export default function EditPdfPage() {
 
   const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {
     let target = e.target as HTMLElement | null;
-    let isClickOnObject = false;
     
-    // Check if the click is on any interactive object (shape, text box, or toolbar)
     while(target) {
-        if (target.dataset.draggableTextbox || 
-            target.dataset.draggableShape || 
-            target.closest('[data-floating-toolbar="true"]') ||
-            target.closest('[data-floating-shape-toolbar="true"]')) {
-            isClickOnObject = true;
-            break;
+        if (target.dataset && (target.dataset.draggableTextbox || target.dataset.draggableShape || target.dataset.floatingToolbar || target.dataset.floatingShapeToolbar)) {
+            // Click is on a textbox, a shape, or one of the floating toolbars. Do nothing.
+            return;
         }
         target = target.parentElement;
     }
     
-    if (!isClickOnObject) {
-        setActiveTextBoxId(null);
-        setActiveShapeId(null);
-    }
+    // If we reach here, the click was outside any interactive object, so deselect.
+    setActiveTextBoxId(null);
+    setActiveShapeId(null);
   }
   
   const handleEditorModeChange = (mode: EditorMode, shapeType?: Shape['type']) => {

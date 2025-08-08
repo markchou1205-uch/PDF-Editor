@@ -88,7 +88,7 @@ export function FloatingToolbar({ textBox, onStyleChange, editorRef }: FloatingT
 
 
   return (
-    <div className="absolute top-20 left-1/2 -translate-x-1/2 z-30">
+    <div data-floating-toolbar="true" className="absolute top-20 left-1/2 -translate-x-1/2 z-30">
       <div className="flex items-center justify-center gap-1 rounded-md bg-white text-slate-700 p-1 shadow-lg border">
         <Select
           defaultValue={styles.fontFamily}
