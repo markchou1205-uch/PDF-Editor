@@ -87,13 +87,8 @@ function Thumbnail({
 
   let thumbWidth, thumbHeight;
 
-  if (aspectRatio > 1) { // Landscape
-    thumbWidth = thumbContainerWidth;
-    thumbHeight = thumbWidth / aspectRatio;
-  } else { // Portrait or square
-    thumbHeight = thumbContainerWidth;
-    thumbWidth = thumbHeight * aspectRatio;
-  }
+  thumbWidth = thumbContainerWidth;
+  thumbHeight = thumbWidth / aspectRatio;
   
   const containerWidth = isRotated ? thumbHeight : thumbWidth;
   const containerHeight = isRotated ? thumbWidth : thumbHeight;
@@ -174,7 +169,7 @@ export function ThumbnailSidebar({
   }, [activePageIndex]);
 
   return (
-    <aside className="hidden md:flex flex-col w-60 bg-slate-100 border-r border-slate-200">
+    <aside className="hidden md:flex flex-col w-[220px] bg-slate-100 border-r border-slate-200">
         <div className="p-3 border-b border-slate-200">
             <div className="flex items-center gap-2">
                  <Button variant="ghost" size="icon" className="h-8 w-8">
