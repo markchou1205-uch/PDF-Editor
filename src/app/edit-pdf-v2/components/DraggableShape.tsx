@@ -10,16 +10,13 @@ import { X } from "lucide-react";
 function getSmoothedPath(points: {x: number, y: number}[]): string {
     if (points.length < 2) return "";
 
-    const pathData = points.map((point, i) => {
-        if (i === 0) return `M ${point.x} ${point.y}`;
-        const prevPoint = points[i-1];
-        const midPoint = { x: (prevPoint.x + point.x) / 2, y: (prevPoint.y + point.y) / 2 };
-        return `Q ${prevPoint.x} ${prevPoint.y}, ${midPoint.x} ${midPoint.y}`;
-    }).join(' ');
-
-    const lastPoint = points[points.length-1];
-    const secondLastPoint = points[points.length-2] || points[0];
-    return `${pathData} T ${lastPoint.x} ${lastPoint.y}`;
+    let pathData = `M ${points[0].x} ${points[0].y}`;
+    if (points.length > 1) {
+      for (let i = 1; i < points.length; i++) {
+        pathData += ` L ${points[i].x} ${points[i].y}`;
+      }
+    }
+    return pathData;
 }
 
 
@@ -73,6 +70,14 @@ function getShapePath(shape: Shape): string {
     }
 }
 
+interface DraggableShapeProps {
+    shape: Shape;
+    scale: number;
+    onUpdate: (id: string, newProps: Partial<Shape>) => void;
+    onSelect: () => void;
+    onDelete: (id: string) => void;
+    isActive: boolean;
+  }
 
 export function DraggableShape({
   shape,
@@ -186,14 +191,10 @@ export function DraggableShape({
         }
         
         if (newWidth < 0) {
-            const anchor = isResizing.includes('l') ? 'r' : 'l';
-            setIsResizing(isResizing.replace(isResizing.includes('l') ? 'l' : 'r', anchor));
             newX = newX + newWidth;
             newWidth = Math.abs(newWidth);
         }
         if (newHeight < 0) {
-            const anchor = isResizing.includes('t') ? 'b' : 't';
-            setIsResizing(isResizing.replace(isResizing.includes('t') ? 't' : 'b', anchor));
             newY = newY + newHeight;
             newHeight = Math.abs(newHeight);
         }
@@ -212,15 +213,29 @@ export function DraggableShape({
   const handleMouseUp = React.useCallback((e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+
+    if(isResizing && initialDragStateRef.current){
+        const { initialShape } = initialDragStateRef.current;
+        let newResizing = isResizing;
+        const dx = (e.clientX - initialDragStateRef.current.startX) / scale;
+        const dy = (e.clientY - initialDragStateRef.current.startY) / scale;
+        let newWidth = initialShape.width + (newResizing.includes('r') ? dx : -dx);
+        let newHeight = initialShape.height + (newResizing.includes('b') ? dy : -dy);
+
+        if(newWidth < 0) newResizing = newResizing.replace('l','r').replace('r','l');
+        if(newHeight < 0) newResizing = newResizing.replace('t','b').replace('b','t');
+        if(newResizing !== isResizing) setIsResizing(newResizing);
+    }
+
     setIsDragging(false);
     setIsResizing(null);
     initialDragStateRef.current = null;
-  }, []);
+  }, [isResizing, scale]);
 
   React.useEffect(() => {
     if (isDragging || isResizing) {
       window.addEventListener("mousemove", handleMouseMove);
-      window.addEventListener("mouseup", handleMouseUp);
+      window.addEventListener("mouseup", handleMouseUp, { once: true });
     }
 
     return () => {
@@ -256,7 +271,7 @@ export function DraggableShape({
         width: `${width * scale}px`,
         height: `${height * scale}px`,
         transformOrigin: "top left",
-        cursor: isDragging ? 'grabbing' : 'grab',
+        cursor: isDragging ? 'grabbing' : (isActive ? 'grab' : 'default'),
       }}
       className={cn(isActive && "border-2 border-blue-500 border-dashed", "transition-transform", type === 'freehand' && 'border-none')}
       onMouseDown={handleMouseDown}
@@ -303,3 +318,5 @@ export function DraggableShape({
     </div>
   );
 }
+
+    

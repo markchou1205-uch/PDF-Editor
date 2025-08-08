@@ -119,7 +119,10 @@ export default function EditPdfPage() {
 
   const handleThumbnailClick = (index: number) => {
     if (viewMode === 'thumbnail') {
-        handleTogglePageSelection(index);
+        setViewMode('editor');
+        setTimeout(() => {
+            scrollToPage(index);
+        }, 0)
     } else {
         setActivePageIndex(index);
         scrollToPage(index);
@@ -188,10 +191,7 @@ export default function EditPdfPage() {
     if (tb && !tb.content.includes("</span>")) {
       return tb;
     }
-    // If content has spans, we create a temporary merged style for the toolbar
     if (tb) {
-      // A more complex logic would be needed here to correctly determine the style
-      // of the current selection. For now, we return the base style.
       return tb;
     }
     return null;
@@ -215,13 +215,11 @@ export default function EditPdfPage() {
     
     while(target) {
         if (target.dataset && (target.dataset.draggableTextbox || target.dataset.draggableShape || target.dataset.floatingToolbar || target.dataset.floatingShapeToolbar)) {
-            // Click is on a textbox, a shape, or one of the floating toolbars. Do nothing.
             return;
         }
         target = target.parentElement;
     }
     
-    // If we reach here, the click was outside any interactive object, so deselect.
     setActiveTextBoxId(null);
     setActiveShapeId(null);
   }
@@ -263,26 +261,42 @@ export default function EditPdfPage() {
   
   const handlePageMouseMove = (pageIndex: number, x: number, y: number) => {
     if(editorMode === 'shape' && isDrawingRef.current && drawingShape && drawingShape.points.length > 0) {
-      if(drawingShape.type === 'freehand'){
-        setDrawingShape(prev => {
-          if(!prev) return null;
-          return { ...prev, points: [...prev.points, {x, y}] }
+      
+      const currentShape = drawingShape;
+
+      if(currentShape.type === 'freehand'){
+        const newPoints = [...currentShape.points, { x, y }];
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        newPoints.forEach(p => {
+          minX = Math.min(minX, p.x);
+          minY = Math.min(minY, p.y);
+          maxX = Math.max(maxX, p.x);
+          maxY = Math.max(maxY, p.y);
+        });
+        setDrawingShape({ 
+          ...currentShape, 
+          points: newPoints,
+          x: minX,
+          y: minY,
+          width: maxX - minX,
+          height: maxY - minY,
         });
         return;
       }
-      const startPoint = drawingShape.points[0];
+      
+      const startPoint = currentShape.points[0];
       const newWidth = Math.abs(x - startPoint.x);
       const newHeight = Math.abs(y - startPoint.y);
       const newX = Math.min(x, startPoint.x);
       const newY = Math.min(y, startPoint.y);
       
-      let updatedPoints = drawingShape.points;
-      if (drawingShape.type === 'line' || drawingShape.type === 'arrow') {
+      let updatedPoints = currentShape.points;
+      if (currentShape.type === 'line' || currentShape.type === 'arrow') {
         updatedPoints = [startPoint, {x, y}]
       }
       
       setDrawingShape({
-        ...drawingShape,
+        ...currentShape,
         x: newX,
         y: newY,
         width: newWidth,
@@ -294,19 +308,20 @@ export default function EditPdfPage() {
   
   const handlePageMouseUp = (pageIndex: number, x: number, y: number) => {
      if(editorMode === 'shape' && isDrawingRef.current && drawingShape && drawingShape.points.length > 0) {
-       let finalShape = {...drawingShape};
+       
+       const finalShape = drawingShape;
+
        if(finalShape.type === 'freehand'){
-          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-          finalShape.points.forEach(p => {
-            minX = Math.min(minX, p.x);
-            minY = Math.min(minY, p.y);
-            maxX = Math.max(maxX, p.x);
-            maxY = Math.max(maxY, p.y);
-          });
-          finalShape.x = minX;
-          finalShape.y = minY;
-          finalShape.width = maxX - minX;
-          finalShape.height = maxY - minY;
+          // Final points already updated in mouse move
+       } else {
+          const startPoint = finalShape.points[0];
+          finalShape.width = Math.abs(x - startPoint.x);
+          finalShape.height = Math.abs(y - startPoint.y);
+          finalShape.x = Math.min(x, startPoint.x);
+          finalShape.y = Math.min(y, startPoint.y);
+          if (finalShape.type === 'line' || finalShape.type === 'arrow') {
+            finalShape.points = [startPoint, {x, y}]
+          }
        }
 
        const newShape: Shape = {
@@ -321,8 +336,6 @@ export default function EditPdfPage() {
      isDrawingRef.current = false;
   }
 
-
-  // Effect to handle scroll-based active page detection
   React.useEffect(() => {
     const container = mainContainerRef.current;
     if (!container || pageInfos.length === 0 || viewMode !== 'editor') return;
@@ -374,19 +387,19 @@ export default function EditPdfPage() {
     if (!isDrawingRef.current) return;
     
     const findPageFromCoordinates = (clientX: number, clientY: number): { pageIndex: number, x: number, y: number } | null => {
-        for(let i=0; i<pageInfos.length; i++) {
-            const pageContainer = document.getElementById(`page-container-${i + 1}`);
-            if(pageContainer) {
-                const rect = pageContainer.getBoundingClientRect();
-                if(clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
-                    const pageElement = pageContainer.querySelector('div[id^="page-"] > div'); // Find the transformed div
-                    if (pageElement) {
-                       const pageRect = pageElement.getBoundingClientRect();
-                       const x = (clientX - pageRect.left) / scale;
-                       const y = (clientY - pageRect.top) / scale;
-                       return { pageIndex: i, x, y };
-                    }
-                }
+        const pageContainer = (document.elementFromPoint(clientX, clientY) as HTMLElement)?.closest('div[id^="page-container-"]');
+
+        if(pageContainer) {
+            const pageId = pageContainer.id.split('-').pop();
+            if(!pageId) return null;
+            const pageIndex = parseInt(pageId, 10) - 1;
+
+            const pageCanvasContainer = pageContainer.querySelector('div[id^="page-"] > div');
+            if (pageCanvasContainer) {
+                const rect = pageCanvasContainer.getBoundingClientRect();
+                const x = (clientX - rect.left) / scale;
+                const y = (clientY - rect.top) / scale;
+                return { pageIndex, x, y };
             }
         }
         return null;
@@ -404,16 +417,16 @@ export default function EditPdfPage() {
     const handleGlobalMouseUp = (e: MouseEvent) => {
         if (isDrawingRef.current) {
             const pageData = findPageFromCoordinates(e.clientX, e.clientY);
-            // Use active page index as a fallback if mouse is released outside any page
             const finalPageIndex = pageData ? pageData.pageIndex : activePageIndex;
             const finalX = pageData ? pageData.x : 0;
             const finalY = pageData ? pageData.y : 0;
             handlePageMouseUp(finalPageIndex, finalX, finalY);
+            isDrawingRef.current = false; // Ensure it's reset
         }
     }
 
     document.addEventListener('mousemove', handleGlobalMouseMove);
-    document.addEventListener('mouseup', handleGlobalMouseUp);
+    document.addEventListener('mouseup', handleGlobalMouseUp, { once: true });
 
     return () => {
         document.removeEventListener('mousemove', handleGlobalMouseMove);
@@ -465,7 +478,6 @@ export default function EditPdfPage() {
                                 const newContent = `<span style="font-size: ${newStyles.fontSize || activeTextBox.styles.fontSize}px; font-family: ${newStyles.fontFamily || activeTextBox.styles.fontFamily}; color: ${newStyles.color || activeTextBox.styles.color};">${editorRef.current?.innerText}</span>`;
                                 updateTextBox(activeTextBoxId, { styles: {...activeTextBox.styles, ...newStyles}, content: newContent })
                             } else {
-                                // Selection exists, execCommand will handle it, just need to update content from DOM
                                 setTimeout(() => {
                                     if(editorRef.current) {
                                         updateTextBox(activeTextBoxId, { content: editorRef.current.innerHTML });
@@ -501,8 +513,8 @@ export default function EditPdfPage() {
                             pageInfo={pageInfo}
                             scale={scale}
                             onCanvasMouseDown={handlePageMouseDown}
-                            onCanvasMouseMove={() => {}} // We use global mouse move now
-                            onCanvasMouseUp={() => {}}   // We use global mouse up now
+                            onCanvasMouseMove={handlePageMouseMove}
+                            onCanvasMouseUp={handlePageMouseUp}
                           />
                           {textBoxes.filter(tb => tb.pageIndex === index).map(tb => (
                               <DraggableTextBox
@@ -587,3 +599,5 @@ export default function EditPdfPage() {
     </div>
   );
 }
+
+    

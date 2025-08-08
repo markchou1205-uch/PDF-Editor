@@ -6,6 +6,7 @@ import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy } from "pdfjs
 import type { PageInfo } from "../types";
 import { Loader2 } from "lucide-react";
 import { useInView } from "react-intersection-observer";
+import { cn } from "@/lib/utils";
 
 interface PdfPageProps {
   pdfDoc: PDFDocumentProxy;
@@ -14,9 +15,10 @@ interface PdfPageProps {
   onCanvasMouseDown: (pageIndex: number, x: number, y: number) => void;
   onCanvasMouseMove: (pageIndex: number, x: number, y: number) => void;
   onCanvasMouseUp: (pageIndex: number, x: number, y: number) => void;
+  isDrawing: boolean;
 }
 
-export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMouseMove, onCanvasMouseUp }: PdfPageProps) {
+export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMouseMove, onCanvasMouseUp, isDrawing }: PdfPageProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const pageContainerRef = React.useRef<HTMLDivElement>(null);
   const [isRendering, setIsRendering] = React.useState(false);
@@ -115,12 +117,27 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMo
   const containerWidth = isRotated ? displayHeight : displayWidth;
   const containerHeight = isRotated ? displayWidth : displayHeight;
   
-  const handleEvent = (handler: (pageIndex: number, x: number, y: number) => void) => (e: React.MouseEvent<HTMLDivElement>) => {
-      if (!pageContainerRef.current) return;
+  const getCoordsFromEvent = (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!pageContainerRef.current) return {x: 0, y: 0};
       const rect = pageContainerRef.current.getBoundingClientRect();
-      const x = (e.clientX - rect.left) / scale;
-      const y = (e.clientY - rect.top) / scale;
-      handler(pageInfo.pageNumber - 1, x, y);
+      const x = (e.clientX - rect.left);
+      const y = (e.clientY - rect.top);
+      return {x, y};
+  }
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+      const {x, y} = getCoordsFromEvent(e);
+      onCanvasMouseDown(pageInfo.pageNumber - 1, x / scale, y / scale);
+  }
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+      const {x, y} = getCoordsFromEvent(e);
+      onCanvasMouseMove(pageInfo.pageNumber - 1, x / scale, y / scale);
+  }
+  
+  const handleMouseUp = (e: React.MouseEvent<HTMLDivElement>) => {
+      const {x, y} = getCoordsFromEvent(e);
+      onCanvasMouseUp(pageInfo.pageNumber - 1, x / scale, y / scale);
   }
 
   return (
@@ -144,17 +161,17 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMo
             transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
             transformOrigin: 'center center',
           }}
-          onMouseDown={handleEvent(onCanvasMouseDown)}
-          onMouseMove={handleEvent(onCanvasMouseMove)}
-          onMouseUp={handleEvent(onCanvasMouseUp)}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+          className={cn(isDrawing && "z-30")}
         >
           <canvas 
             ref={canvasRef} 
             className="rounded-sm" 
-            style={{ width: '100%', height: '100%'}} // pointerEvents removed to allow clicks on it
+            style={{ width: '100%', height: '100%', pointerEvents: 'none'}} 
           />
-           {/* Overlay to capture mouse events */}
-          <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 10 }} />
+           <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 10, pointerEvents: 'none' }} />
         </div>
       {(isRendering || !hasBeenRendered) && (
           <div className="absolute inset-0 bg-white/50 flex items-center justify-center">
@@ -164,3 +181,5 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMo
     </div>
   );
 }
+
+    
