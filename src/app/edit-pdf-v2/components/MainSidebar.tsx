@@ -51,11 +51,12 @@ export function MainSidebar() {
             <div className="w-10 h-10 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-lg" />
         </div>
         <nav className="flex flex-col gap-1">
-            {mainNav.map((item) => <NavItem key={item.name} item={item} />)}
+          {secondaryNav.map((item) => <NavItem key={item.name} item={item} />)}
+          <div className="my-2 h-px w-full bg-slate-600/50" />
+          {mainNav.map((item) => <NavItem key={item.name} item={item} />)}
         </nav>
       </div>
       <nav className="flex flex-col gap-1">
-         {secondaryNav.map((item) => <NavItem key={item.name} item={item} />)}
          <button className="flex flex-col items-center justify-center gap-1.5 w-full aspect-square rounded-lg text-slate-300 hover:bg-white/10">
             <ChevronsRight className="w-6 h-6" />
         </button>
