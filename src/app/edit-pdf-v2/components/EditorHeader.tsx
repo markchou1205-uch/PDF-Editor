@@ -35,7 +35,7 @@ export function EditorHeader({ onFileSelect }: EditorHeaderProps) {
             className="hidden"
             accept="application/pdf"
         />
-        <Button onClick={handleUploadClick} variant="outline" size="sm" className="md:hidden">
+        <Button onClick={handleUploadClick} variant="outline" size="sm">
           <Upload className="mr-2 h-4 w-4" />
           Upload
         </Button>
