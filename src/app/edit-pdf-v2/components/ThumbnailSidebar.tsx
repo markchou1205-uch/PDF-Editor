@@ -42,7 +42,7 @@ function Thumbnail({
 }) {
   const { ref, inView } = useInView({
     triggerOnce: true,
-    rootMargin: "200px 0px", // Load thumbnails 200px before they enter the viewport
+    rootMargin: "200px 0px",
   });
 
   const [hasThumbnailBeenGenerated, setHasThumbnailBeenGenerated] = React.useState(!!pageInfo.thumbnailDataUrl);
@@ -55,7 +55,6 @@ function Thumbnail({
       const generateThumbnail = async () => {
         try {
           const page = await pdfDoc.getPage(pageInfo.pageNumber);
-          // The rotation for thumbnail creation should always be 0, CSS handles the display rotation.
           const thumbnailDataUrl = await createThumbnail(page, 0);
           page.cleanup();
           if (!isCancelled) {
@@ -73,19 +72,26 @@ function Thumbnail({
     };
   }, [inView, hasThumbnailBeenGenerated, pageInfo, pdfDoc, pageIndex, onPageInfoChange]);
   
+  React.useEffect(() => {
+    // This effect intentionally left blank. 
+    // It used to re-render thumbnails on rotation, causing a bug.
+    // Now, CSS rotation is sufficient and this prevents re-rendering.
+  }, [rotation]);
+
+
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   const originalWidth = pageInfo.width / (2 * dpr);
   const originalHeight = pageInfo.height / (2 * dpr);
   const aspectRatio = originalWidth / originalHeight;
 
-  const thumbContainerWidth = 100; // was 112, with p-1 padding
+  const thumbContainerWidth = 160; 
   
   let thumbWidth, thumbHeight;
 
   if (aspectRatio > 1) { // Landscape
     thumbWidth = thumbContainerWidth;
     thumbHeight = thumbContainerWidth / aspectRatio;
-  } else { // Portrait
+  } else { // Portrait or square
     thumbHeight = thumbContainerWidth;
     thumbWidth = thumbContainerWidth * aspectRatio;
   }
@@ -173,7 +179,7 @@ export function ThumbnailSidebar({
   }, [activePageIndex]);
 
   return (
-    <aside className="hidden md:flex flex-col w-[120px] bg-slate-100 border-r border-slate-200">
+    <aside className="hidden md:flex flex-col w-[180px] bg-slate-100 border-r border-slate-200">
         <div className="p-3 border-b border-slate-200">
             <div className="flex items-center gap-2">
                  <Button variant="ghost" size="icon" className="h-8 w-8">
