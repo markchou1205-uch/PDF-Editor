@@ -81,20 +81,12 @@ function Thumbnail({
   const originalHeight = pageInfo.height / (2 * dpr);
 
   const aspectRatio = originalWidth / originalHeight;
-  const thumbContainerWidth = 120; // Max width for a thumbnail
+  const thumbContainerWidth = 120;
   
-  let thumbWidth, thumbHeight;
-
-  if (aspectRatio >= 1) { // Landscape or square
-      thumbWidth = thumbContainerWidth;
-      thumbHeight = thumbWidth / aspectRatio;
-  } else { // Portrait
-      thumbHeight = thumbContainerWidth;
-      thumbWidth = thumbHeight * aspectRatio;
-  }
+  const thumbWidth = aspectRatio > 1 ? thumbContainerWidth : thumbContainerWidth * aspectRatio;
+  const thumbHeight = aspectRatio > 1 ? thumbContainerWidth / aspectRatio : thumbContainerWidth;
 
   const isRotated = pageInfo.rotation % 180 !== 0;
-  
   const containerWidth = isRotated ? thumbHeight : thumbWidth;
   const containerHeight = isRotated ? thumbWidth : thumbHeight;
 
@@ -102,14 +94,11 @@ function Thumbnail({
     <div
       ref={ref}
       className={cn(
-        "flex flex-col items-center gap-2 p-1 w-full",
+        "flex flex-col items-center gap-2 py-2 px-1 w-full"
       )}
     >
         <div 
           className="relative group flex justify-center items-center"
-          style={{ 
-            height: `${thumbContainerWidth / Math.min(1, aspectRatio)}px`
-          }}
         >
             <button 
                 onClick={onClick} 
@@ -122,8 +111,10 @@ function Thumbnail({
                 }}
              >
                 <div 
-                    className="relative w-full h-full"
-                    style={{
+                    className="relative"
+                     style={{
+                        width: thumbWidth,
+                        height: thumbHeight,
                         transform: `rotate(${rotation}deg)`,
                         transformOrigin: 'center center',
                     }}
