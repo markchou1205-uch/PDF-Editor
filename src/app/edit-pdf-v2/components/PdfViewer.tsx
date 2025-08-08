@@ -5,7 +5,6 @@ import { type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
 import type { PageInfo } from "../types";
 import { Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
 
 interface PdfViewerProps {
   pdfDoc: PDFDocumentProxy;
@@ -17,16 +16,16 @@ export function PdfViewer({ pdfDoc, pageInfo }: PdfViewerProps) {
   const [isRendering, setIsRendering] = React.useState(false);
   const renderTaskRef = React.useRef<RenderTask | null>(null);
 
-  // This effect handles the page rendering logic (only when page number changes)
   React.useEffect(() => {
     let isCancelled = false;
 
     const renderPage = async () => {
       if (!canvasRef.current) return;
       
-      // If there's an ongoing render, cancel it.
+      // If there's an ongoing render, cancel it immediately.
       if (renderTaskRef.current) {
         renderTaskRef.current.cancel();
+        renderTaskRef.current = null;
       }
 
       setIsRendering(true);
@@ -38,18 +37,14 @@ export function PdfViewer({ pdfDoc, pageInfo }: PdfViewerProps) {
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
 
-        // Use device pixel ratio for crystal-clear rendering
         const dpr = window.devicePixelRatio || 1;
-        const scale = 2; // Render at a higher scale for better quality
+        const scale = 2;
         
-        // We render the page in its original, non-rotated orientation.
-        // The rotation will be handled by CSS transform.
         const viewport = page.getViewport({ scale: scale * dpr, rotation: 0 });
         
         canvas.height = viewport.height;
         canvas.width = viewport.width;
 
-        // The canvas is rendered at high-res; CSS will scale it down.
         canvas.style.height = `${viewport.height / dpr}px`;
         canvas.style.width = `${viewport.width / dpr}px`;
 
@@ -68,7 +63,6 @@ export function PdfViewer({ pdfDoc, pageInfo }: PdfViewerProps) {
           renderTaskRef.current = null;
         }
       } catch (error: any) {
-        // We can ignore the "cancelled" error
         if (error?.name !== 'RenderingCancelledException') {
             console.error(`Failed to render page ${pageInfo.pageNumber}`, error);
             if (!isCancelled) {
@@ -87,12 +81,10 @@ export function PdfViewer({ pdfDoc, pageInfo }: PdfViewerProps) {
         renderTaskRef.current = null;
       }
     };
-    // Depend only on pageNumber. Rotation is handled by CSS.
   }, [pdfDoc, pageInfo.pageNumber]);
 
   const isRotated = pageInfo.rotation % 180 !== 0;
   
-  // Use device pixel ratio to calculate display dimensions
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   const displayWidth = pageInfo.width / dpr;
   const displayHeight = pageInfo.height / dpr;
