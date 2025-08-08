@@ -44,6 +44,7 @@ export default function EditPdfPage() {
   const [activeShapeId, setActiveShapeId] = React.useState<string | null>(null);
   const [drawingShape, setDrawingShape] = React.useState<Shape | null>(null);
   const editorRef = React.useRef<HTMLDivElement>(null);
+  const isDrawingRef = React.useRef(false);
 
   const { toast } = useToast();
   const mainContainerRef = React.useRef<HTMLDivElement>(null);
@@ -182,7 +183,18 @@ export default function EditPdfPage() {
   }
 
   const activeTextBox = React.useMemo(() => {
-    return textBoxes.find(tb => tb.id === activeTextBoxId) || null;
+    if (!activeTextBoxId) return null;
+    const tb = textBoxes.find(tb => tb.id === activeTextBoxId);
+    if (tb && !tb.content.includes("</span>")) {
+      return tb;
+    }
+    // If content has spans, we create a temporary merged style for the toolbar
+    if (tb) {
+      // A more complex logic would be needed here to correctly determine the style
+      // of the current selection. For now, we return the base style.
+      return tb;
+    }
+    return null;
   }, [textBoxes, activeTextBoxId]);
   
   const activeShape = React.useMemo(() => {
@@ -200,18 +212,30 @@ export default function EditPdfPage() {
 
   const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {
     let target = e.target as HTMLElement | null;
+    let isClickOnObject = false;
+    
+    // Check if the click is on any interactive object (shape, text box, or toolbar)
     while(target) {
-        if (target.dataset.draggableTextbox || target.dataset.draggableShape) {
-            return;
+        if (target.dataset.draggableTextbox || 
+            target.dataset.draggableShape || 
+            target.closest('[data-floating-toolbar="true"]') ||
+            target.closest('[data-floating-shape-toolbar="true"]')) {
+            isClickOnObject = true;
+            break;
         }
         target = target.parentElement;
     }
-    setActiveTextBoxId(null);
-    setActiveShapeId(null);
+    
+    if (!isClickOnObject) {
+        setActiveTextBoxId(null);
+        setActiveShapeId(null);
+    }
   }
   
   const handleEditorModeChange = (mode: EditorMode, shapeType?: Shape['type']) => {
     setEditorMode(mode);
+    setActiveTextBoxId(null);
+    setActiveShapeId(null);
     if(mode === 'shape' && shapeType){
       setDrawingShape({
         id: `shape-preview-${Date.now()}`,
@@ -232,6 +256,7 @@ export default function EditPdfPage() {
     if(editorMode === 'text'){
       handleAddTextBox(pageIndex, x, y);
     } else if (editorMode === 'shape' && drawingShape) {
+       isDrawingRef.current = true;
        setDrawingShape({
         ...drawingShape,
         pageIndex,
@@ -243,7 +268,7 @@ export default function EditPdfPage() {
   }
   
   const handlePageMouseMove = (pageIndex: number, x: number, y: number) => {
-    if(editorMode === 'shape' && drawingShape && drawingShape.points.length > 0) {
+    if(editorMode === 'shape' && isDrawingRef.current && drawingShape && drawingShape.points.length > 0) {
       const startPoint = drawingShape.points[0];
       const newWidth = Math.abs(x - startPoint.x);
       const newHeight = Math.abs(y - startPoint.y);
@@ -267,7 +292,7 @@ export default function EditPdfPage() {
   }
   
   const handlePageMouseUp = (pageIndex: number, x: number, y: number) => {
-     if(editorMode === 'shape' && drawingShape && drawingShape.points.length > 0) {
+     if(editorMode === 'shape' && isDrawingRef.current && drawingShape && drawingShape.points.length > 0) {
        const newShape: Shape = {
          ...drawingShape,
          id: `shape-${Date.now()}`,
@@ -277,6 +302,7 @@ export default function EditPdfPage() {
        setDrawingShape(null);
        setEditorMode('select');
      }
+     isDrawingRef.current = false;
   }
 
 
@@ -327,6 +353,58 @@ export default function EditPdfPage() {
       container.removeEventListener('scroll', handleScroll);
     };
   }, [pageInfos, activePageIndex, viewMode]);
+  
+  React.useEffect(() => {
+    if (!isDrawingRef.current) return;
+    
+    const findPageFromCoordinates = (clientX: number, clientY: number): { pageIndex: number, x: number, y: number } | null => {
+        for(let i=0; i<pageInfos.length; i++) {
+            const pageContainer = document.getElementById(`page-container-${i + 1}`);
+            if(pageContainer) {
+                const rect = pageContainer.getBoundingClientRect();
+                if(clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
+                    const pageElement = pageContainer.querySelector('div[id^="page-"] > div'); // Find the transformed div
+                    if (pageElement) {
+                       const pageRect = pageElement.getBoundingClientRect();
+                       const x = (clientX - pageRect.left) / scale;
+                       const y = (clientY - pageRect.top) / scale;
+                       return { pageIndex: i, x, y };
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    const handleGlobalMouseMove = (e: MouseEvent) => {
+        if (isDrawingRef.current) {
+            const pageData = findPageFromCoordinates(e.clientX, e.clientY);
+             if (pageData) {
+                handlePageMouseMove(pageData.pageIndex, pageData.x, pageData.y);
+            }
+        }
+    }
+    
+    const handleGlobalMouseUp = (e: MouseEvent) => {
+        if (isDrawingRef.current) {
+            const pageData = findPageFromCoordinates(e.clientX, e.clientY);
+            // Use active page index as a fallback if mouse is released outside any page
+            const finalPageIndex = pageData ? pageData.pageIndex : activePageIndex;
+            const finalX = pageData ? pageData.x : 0;
+            const finalY = pageData ? pageData.y : 0;
+            handlePageMouseUp(finalPageIndex, finalX, finalY);
+        }
+    }
+
+    document.addEventListener('mousemove', handleGlobalMouseMove);
+    document.addEventListener('mouseup', handleGlobalMouseUp);
+
+    return () => {
+        document.removeEventListener('mousemove', handleGlobalMouseMove);
+        document.removeEventListener('mouseup', handleGlobalMouseUp);
+    }
+  }, [isDrawingRef.current, handlePageMouseMove, handlePageMouseUp, activePageIndex, pageInfos, scale]);
+
 
 
   return (
@@ -364,7 +442,21 @@ export default function EditPdfPage() {
                 {activeTextBox && (
                     <FloatingToolbar
                         textBox={activeTextBox}
-                        onStyleChange={(newStyles) => updateTextBox(activeTextBox.id, { styles: {...activeTextBox.styles, ...newStyles} })}
+                        onStyleChange={(newStyles) => {
+                            if (!activeTextBoxId) return;
+                             if(window.getSelection()?.isCollapsed) {
+                                // No selection, apply to whole box
+                                const newContent = `<span style="font-size: ${newStyles.fontSize || activeTextBox.styles.fontSize}px; font-family: ${newStyles.fontFamily || activeTextBox.styles.fontFamily}; color: ${newStyles.color || activeTextBox.styles.color};">${editorRef.current?.innerText}</span>`;
+                                updateTextBox(activeTextBoxId, { styles: {...activeTextBox.styles, ...newStyles}, content: newContent })
+                            } else {
+                                // Selection exists, execCommand will handle it, just need to update content from DOM
+                                setTimeout(() => {
+                                    if(editorRef.current) {
+                                        updateTextBox(activeTextBoxId, { content: editorRef.current.innerHTML });
+                                    }
+                                }, 0);
+                            }
+                        }}
                         editorRef={editorRef}
                     />
                 )}
@@ -393,8 +485,8 @@ export default function EditPdfPage() {
                             pageInfo={pageInfo}
                             scale={scale}
                             onCanvasMouseDown={handlePageMouseDown}
-                            onCanvasMouseMove={handlePageMouseMove}
-                            onCanvasMouseUp={handlePageMouseUp}
+                            onCanvasMouseMove={() => {}} // We use global mouse move now
+                            onCanvasMouseUp={() => {}}   // We use global mouse up now
                           />
                           {textBoxes.filter(tb => tb.pageIndex === index).map(tb => (
                               <DraggableTextBox
@@ -405,6 +497,7 @@ export default function EditPdfPage() {
                                   onSelect={() => {
                                     setActiveTextBoxId(tb.id);
                                     setActiveShapeId(null);
+                                    setEditorMode('select');
                                   }}
                                   onDelete={deleteTextBox}
                                   isActive={tb.id === activeTextBoxId}
@@ -420,6 +513,7 @@ export default function EditPdfPage() {
                                 onSelect={() => {
                                   setActiveShapeId(s.id);
                                   setActiveTextBoxId(null);
+                                  setEditorMode('select');
                                 }}
                                 onDelete={deleteShape}
                                 isActive={s.id === activeShapeId}
@@ -477,5 +571,3 @@ export default function EditPdfPage() {
     </div>
   );
 }
-
-    

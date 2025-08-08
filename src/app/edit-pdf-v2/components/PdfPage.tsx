@@ -151,8 +151,10 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMo
           <canvas 
             ref={canvasRef} 
             className="rounded-sm" 
-            style={{ width: '100%', height: '100%', pointerEvents: 'none' }}
+            style={{ width: '100%', height: '100%'}} // pointerEvents removed to allow clicks on it
           />
+           {/* Overlay to capture mouse events */}
+          <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 10 }} />
         </div>
       {(isRendering || !hasBeenRendered) && (
           <div className="absolute inset-0 bg-white/50 flex items-center justify-center">
@@ -162,5 +164,3 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMo
     </div>
   );
 }
-
-    
