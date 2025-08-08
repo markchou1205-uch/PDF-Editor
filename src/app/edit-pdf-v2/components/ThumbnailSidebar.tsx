@@ -54,10 +54,10 @@ function Thumbnail({
       const generateThumbnail = async () => {
         try {
           const page = await pdfDoc.getPage(pageInfo.pageNumber);
-          const thumbnailDataUrl = await createThumbnail(page, rotation);
+          const thumbnailDataUrl = await createThumbnail(page, 0); // Always generate thumbnail without rotation
           page.cleanup();
           if (!isCancelled) {
-            onPageInfoChange(pageIndex, { ...pageInfo, thumbnailDataUrl, rotation });
+            onPageInfoChange(pageIndex, { ...pageInfo, thumbnailDataUrl });
             setHasThumbnailBeenGenerated(true);
           }
         } catch (error) {
@@ -69,15 +69,22 @@ function Thumbnail({
     return () => {
       isCancelled = true;
     };
-  }, [inView, hasThumbnailBeenGenerated, pageInfo, pdfDoc, pageIndex, onPageInfoChange, rotation]);
+  }, [inView, hasThumbnailBeenGenerated, pageInfo, pdfDoc, pageIndex, onPageInfoChange]);
   
-  // Reset generation state if rotation changes
   React.useEffect(() => {
       setHasThumbnailBeenGenerated(false);
   }, [rotation]);
 
-  const isRotated = rotation % 180 !== 0;
-  const aspectRatio = isRotated ? `${pageInfo.height}/${pageInfo.width}` : `${pageInfo.width}/${pageInfo.height}`;
+  const isLandscape = rotation % 180 !== 0;
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  const baseWidth = pageInfo.width / (2 * dpr);
+  const baseHeight = pageInfo.height / (2 * dpr);
+  
+  const aspectRatio = baseWidth / baseHeight;
+  
+  const thumbContainerWidth = 140;
+  const thumbContainerHeight = isLandscape ? thumbContainerWidth / aspectRatio : thumbContainerWidth * aspectRatio;
+
 
   return (
     <div
@@ -91,10 +98,10 @@ function Thumbnail({
              isActive ? "border-blue-600" : "border-transparent"
              )}>
                 <div 
-                    className="transition-transform duration-300 ease-in-out relative"
+                    className="relative"
                     style={{
-                        width: '100%',
-                        paddingTop: isRotated ? '71.42%' : '140%', /* 1/1.4 and 1.4/1 aspect ratio */
+                        width: `${thumbContainerWidth}px`,
+                        height: isLandscape ? `${thumbContainerWidth / aspectRatio}px` : `${thumbContainerWidth * aspectRatio}px`,
                     }}
                 >
                     <div
@@ -102,6 +109,8 @@ function Thumbnail({
                         style={{
                             transform: `rotate(${rotation}deg)`,
                             transformOrigin: 'center center',
+                            width: '100%',
+                            height: '100%'
                         }}
                     >
                         {pageInfo.thumbnailDataUrl ? (

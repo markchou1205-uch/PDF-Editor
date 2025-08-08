@@ -45,7 +45,7 @@ export function PdfPage({ pdfDoc, pageInfo, scale }: PdfPageProps) {
         if (!ctx) return;
         
         const renderScale = 2 * (window.devicePixelRatio || 1);
-        const viewport = pageProxy.getViewport({ scale: renderScale, rotation: rotation }); 
+        const viewport = pageProxy.getViewport({ scale: renderScale, rotation: 0 }); // Always render with 0 rotation
         
         canvas.height = viewport.height;
         canvas.width = viewport.width;
@@ -77,7 +77,6 @@ export function PdfPage({ pdfDoc, pageInfo, scale }: PdfPageProps) {
           pageProxy.cleanup();
         }
         if (isCancelled) {
-          // It's important to cleanup render task if it's cancelled
           renderTaskRef.current?.cancel();
           renderTaskRef.current = null;
         }
@@ -90,18 +89,18 @@ export function PdfPage({ pdfDoc, pageInfo, scale }: PdfPageProps) {
       isCancelled = true;
       if (renderTaskRef.current) {
         renderTaskRef.current.cancel();
+        renderTaskRef.current = null;
       }
     };
-  }, [inView, hasBeenRendered, pdfDoc, pageNumber, rotation]);
+  }, [inView, hasBeenRendered, pdfDoc, pageNumber]);
   
-  // Rerender when scale changes as well.
   React.useEffect(() => {
     setHasBeenRendered(false);
   }, [scale, rotation]);
 
 
-  // Determine if the page is rotated to a portrait orientation
-  const isRotated = rotation % 180 !== 0;
+  // Determine if the page is rotated to a landscape orientation
+  const isLandscape = rotation % 180 !== 0;
 
   // We use a high-res scale for the viewport to get crisp dimensions
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
@@ -109,8 +108,8 @@ export function PdfPage({ pdfDoc, pageInfo, scale }: PdfPageProps) {
   const baseHeight = pageInfo.height / (2 * dpr);
 
   // Swap width and height for the outer container if rotated
-  const containerWidth = isRotated ? baseHeight : baseWidth;
-  const containerHeight = isRotated ? baseWidth : baseHeight;
+  const containerWidth = (isLandscape ? baseHeight : baseWidth) * scale;
+  const containerHeight = (isLandscape ? baseWidth : baseHeight) * scale;
 
   return (
     <div 
@@ -118,17 +117,10 @@ export function PdfPage({ pdfDoc, pageInfo, scale }: PdfPageProps) {
       id={`page-${pageNumber}`}
       className="relative bg-white shadow-lg"
       style={{
-        width: `${containerWidth * scale}px`,
-        height: `${containerHeight * scale}px`,
+        width: `${containerWidth}px`,
+        height: `${containerHeight}px`,
       }}
     >
-      <div
-        className="absolute top-0 left-0 w-full h-full"
-        style={{
-          transform: `scale(${scale})`,
-          transformOrigin: 'center center',
-        }}
-      >
         <div 
           style={{ 
             width: baseWidth, 
@@ -136,13 +128,19 @@ export function PdfPage({ pdfDoc, pageInfo, scale }: PdfPageProps) {
             position: 'absolute',
             top: '50%',
             left: '50%',
-            transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
+            transform: `translate(-50%, -50%) scale(${scale})`,
             transformOrigin: 'center center',
           }}
         >
-          <canvas ref={canvasRef} className="rounded-sm" style={{ width: '100%', height: '100%' }} />
+          <div style={{
+            width: '100%',
+            height: '100%',
+            transform: `rotate(${rotation}deg)`,
+            transformOrigin: 'center center'
+          }}>
+             <canvas ref={canvasRef} className="rounded-sm" style={{ width: '100%', height: '100%' }} />
+          </div>
         </div>
-      </div>
       {(isRendering || !hasBeenRendered) && (
           <div className="absolute inset-0 bg-white/50 flex items-center justify-center">
             <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
