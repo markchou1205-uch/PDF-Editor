@@ -21,6 +21,7 @@ import { DraggableTextBox } from "./components/DraggableTextBox";
 import { FloatingToolbar } from "./components/FloatingToolbar";
 import { FloatingShapeToolbar } from "./components/FloatingShapeToolbar";
 import { DraggableShape } from "./components/DraggableShape";
+import { cn } from "@/lib/utils";
 
 if (typeof window !== "undefined") {
   pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
@@ -254,6 +255,8 @@ export default function EditPdfPage() {
         pageIndex,
         x,
         y,
+        width: 0,
+        height: 0,
         points: [{x, y}]
       });
     }
@@ -309,7 +312,7 @@ export default function EditPdfPage() {
   const handlePageMouseUp = (pageIndex: number, x: number, y: number) => {
      if(editorMode === 'shape' && isDrawingRef.current && drawingShape && drawingShape.points.length > 0) {
        
-       const finalShape = drawingShape;
+       const finalShape = {...drawingShape};
 
        if(finalShape.type === 'freehand'){
           // Final points already updated in mouse move
@@ -324,12 +327,17 @@ export default function EditPdfPage() {
           }
        }
 
-       const newShape: Shape = {
-         ...finalShape,
-         id: `shape-${Date.now()}`,
+       if (finalShape.width < 5 && finalShape.height < 5 && finalShape.type !== 'freehand') {
+        // Ignore very small shapes that are likely accidental clicks
+       } else {
+        const newShape: Shape = {
+            ...finalShape,
+            id: `shape-${Date.now()}`,
+          }
+          setShapes(prev => [...prev, newShape]);
+          setActiveShapeId(newShape.id);
        }
-       setShapes(prev => [...prev, newShape]);
-       setActiveShapeId(newShape.id);
+
        setDrawingShape(null);
        setEditorMode('select');
      }
@@ -426,13 +434,13 @@ export default function EditPdfPage() {
     }
 
     document.addEventListener('mousemove', handleGlobalMouseMove);
-    document.addEventListener('mouseup', handleGlobalMouseUp, { once: true });
+    document.addEventListener('mouseup', handleGlobalMouseUp);
 
     return () => {
         document.removeEventListener('mousemove', handleGlobalMouseMove);
         document.removeEventListener('mouseup', handleGlobalMouseUp);
     }
-  }, [isDrawingRef.current, handlePageMouseMove, handlePageMouseUp, activePageIndex, pageInfos, scale]);
+  }, [isDrawingRef.current, activePageIndex, scale]);
 
 
 
@@ -515,6 +523,7 @@ export default function EditPdfPage() {
                             onCanvasMouseDown={handlePageMouseDown}
                             onCanvasMouseMove={handlePageMouseMove}
                             onCanvasMouseUp={handlePageMouseUp}
+                            isDrawing={isDrawingRef.current}
                           />
                           {textBoxes.filter(tb => tb.pageIndex === index).map(tb => (
                               <DraggableTextBox

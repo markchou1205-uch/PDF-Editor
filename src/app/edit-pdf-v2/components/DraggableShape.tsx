@@ -100,8 +100,9 @@ export function DraggableShape({
 
     const target = e.target as HTMLElement;
     
-    if (target.dataset.resize) {
-      setIsResizing(target.dataset.resize);
+    const currentResizingHandle = target.dataset.resize;
+    if (currentResizingHandle) {
+      setIsResizing(currentResizingHandle);
     } else {
        setIsDragging(true);
     }
@@ -216,21 +217,33 @@ export function DraggableShape({
 
     if(isResizing && initialDragStateRef.current){
         const { initialShape } = initialDragStateRef.current;
-        let newResizing = isResizing;
         const dx = (e.clientX - initialDragStateRef.current.startX) / scale;
         const dy = (e.clientY - initialDragStateRef.current.startY) / scale;
-        let newWidth = initialShape.width + (newResizing.includes('r') ? dx : -dx);
-        let newHeight = initialShape.height + (newResizing.includes('b') ? dy : -dy);
 
-        if(newWidth < 0) newResizing = newResizing.replace('l','r').replace('r','l');
-        if(newHeight < 0) newResizing = newResizing.replace('t','b').replace('b','t');
-        if(newResizing !== isResizing) setIsResizing(newResizing);
+        let newResizing = isResizing;
+
+        if(type !== 'line' && type !== 'arrow') {
+            const tempWidth = isResizing.includes('r') ? initialShape.width + dx : initialShape.width - dx;
+            const tempHeight = isResizing.includes('b') ? initialShape.height + dy : initialShape.height - dy;
+            
+            if (tempWidth < 0) {
+                newResizing = newResizing.replace('l', '_').replace('r', 'l').replace('_', 'r');
+            }
+            if (tempHeight < 0) {
+                newResizing = newResizing.replace('t', '_').replace('b', 't').replace('_', 'b');
+            }
+
+            if(newResizing !== isResizing) {
+                setIsResizing(newResizing);
+            }
+        }
     }
+
 
     setIsDragging(false);
     setIsResizing(null);
     initialDragStateRef.current = null;
-  }, [isResizing, scale]);
+  }, [isResizing, scale, type]);
 
   React.useEffect(() => {
     if (isDragging || isResizing) {
