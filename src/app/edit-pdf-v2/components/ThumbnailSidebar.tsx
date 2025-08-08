@@ -87,12 +87,12 @@ function Thumbnail({
 
   let thumbWidth, thumbHeight;
 
-  if (aspectRatio >= 1) { // Landscape or square
-    thumbWidth = thumbContainerWidth;
-    thumbHeight = thumbWidth / aspectRatio;
-  } else { // Portrait
-    thumbHeight = thumbContainerWidth;
-    thumbWidth = thumbHeight * aspectRatio;
+  if (isRotated) { // Portrait
+      thumbHeight = thumbContainerWidth;
+      thumbWidth = thumbHeight * (1/aspectRatio);
+  } else { // Landscape or square
+      thumbWidth = thumbContainerWidth;
+      thumbHeight = thumbWidth / aspectRatio;
   }
   
   const containerWidth = isRotated ? thumbHeight : thumbWidth;
@@ -108,7 +108,7 @@ function Thumbnail({
         <div 
           className="relative group flex justify-center items-center"
           style={{ 
-            width: thumbContainerWidth,
+            width: 'auto',
             height: `${thumbContainerWidth / Math.min(1, aspectRatio)}px`
           }}
         >
@@ -177,7 +177,7 @@ export function ThumbnailSidebar({
   }, [activePageIndex]);
 
   return (
-    <aside className="hidden md:flex flex-col w-[180px] bg-slate-100 border-r border-slate-200">
+    <aside className="hidden md:flex flex-col w-[160px] bg-slate-100 border-r border-slate-200">
         <div className="p-3 border-b border-slate-200">
             <div className="flex items-center gap-2">
                  <Button variant="ghost" size="icon" className="h-8 w-8">
@@ -186,11 +186,7 @@ export function ThumbnailSidebar({
                  <h2 className="text-lg font-semibold text-slate-800">註解</h2>
             </div>
             {isPdfLoaded && (
-                <div className="mt-3 text-sm text-slate-600 flex items-center justify-between">
-                    <div className="flex items-center gap-1.5 truncate">
-                        <span className="truncate">230730-北派河洛紫微斗数...</span>
-                        <Button variant="ghost" size="icon" className="h-6 w-6"><X className="h-4 w-4" /></Button>
-                    </div>
+                 <div className="mt-3 text-sm text-slate-600 flex items-center justify-between">
                     <div className="flex items-center gap-1 text-blue-600">
                         <Cloud className="h-4 w-4" />
                         <span>儲存至...</span>
@@ -199,7 +195,7 @@ export function ThumbnailSidebar({
             )}
         </div>
       <ScrollArea className="flex-1">
-        <div className="p-4 space-y-2 flex flex-col items-center">
+        <div className="p-1 space-y-2 flex flex-col items-center">
             {isPdfLoaded && pdfDoc && pageInfos.map((page, index) => (
                 <div key={`${page.pageNumber}-${page.rotation}`} ref={index === activePageIndex ? activeThumbnailRef : null}>
                 <Thumbnail

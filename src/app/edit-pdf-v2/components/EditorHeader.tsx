@@ -3,14 +3,16 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import { Crown, User, Download, ChevronDown, ArrowRight, RefreshCcw, ZoomIn, ZoomOut, Upload } from "lucide-react";
+import { Crown, User, Download, ChevronDown, ArrowRight, RefreshCcw, ZoomIn, ZoomOut, Upload, File as FileIcon } from "lucide-react";
 import Link from "next/link";
 
 interface EditorHeaderProps {
     onFileSelect: (file: File | null) => void;
+    fileName: string | null;
+    isPdfLoaded: boolean;
 }
 
-export function EditorHeader({ onFileSelect }: EditorHeaderProps) {
+export function EditorHeader({ onFileSelect, fileName, isPdfLoaded }: EditorHeaderProps) {
     const fileInputRef = React.useRef<HTMLInputElement>(null);
 
     const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -28,6 +30,12 @@ export function EditorHeader({ onFileSelect }: EditorHeaderProps) {
   return (
     <header className="flex h-16 items-center justify-between border-b bg-white px-4 md:px-6 shrink-0 z-10">
       <div className="flex items-center gap-4">
+        {isPdfLoaded && fileName && (
+            <div className="flex items-center gap-2 text-sm text-slate-700">
+                <FileIcon className="h-5 w-5 text-slate-500" />
+                <span className="font-medium truncate max-w-xs">{fileName}</span>
+            </div>
+        )}
         <input
             type="file"
             ref={fileInputRef}

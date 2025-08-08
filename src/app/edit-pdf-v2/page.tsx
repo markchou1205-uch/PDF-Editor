@@ -29,6 +29,7 @@ export default function EditPdfPage() {
   const [activePageIndex, setActivePageIndex] = React.useState<number>(0);
   const [scale, setScale] = React.useState(1);
   const [isLoading, setIsLoading] = React.useState(false);
+  const [fileName, setFileName] = React.useState<string | null>(null);
   const { toast } = useToast();
   const mainContainerRef = React.useRef<HTMLDivElement>(null);
 
@@ -47,6 +48,7 @@ export default function EditPdfPage() {
     setActivePageIndex(0);
     setPageInfos([]);
     setScale(1);
+    setFileName(file.name);
     if (pdfDoc) {
       await pdfDoc.destroy();
       setPdfDoc(null);
@@ -160,7 +162,11 @@ export default function EditPdfPage() {
        <Toaster />
        <MainSidebar />
       <div className="flex flex-1 flex-col overflow-hidden">
-        <EditorHeader onFileSelect={handleFileSelect} />
+        <EditorHeader 
+            onFileSelect={handleFileSelect} 
+            fileName={fileName}
+            isPdfLoaded={!!pdfDoc}
+        />
         <main className="flex-1 flex overflow-hidden">
             <ThumbnailSidebar
               pdfDoc={pdfDoc}
