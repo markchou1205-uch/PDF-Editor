@@ -178,9 +178,17 @@ export default function EditPdfPage() {
   }, [textBoxes, activeTextBoxId]);
 
   const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {
-      if(e.target === e.currentTarget) {
-          setActiveTextBoxId(null);
-      }
+    // Check if the click target or its parents have a 'data-draggable-textbox' attribute.
+    // If so, it means we clicked inside a textbox or its controls.
+    let target = e.target as HTMLElement | null;
+    while(target) {
+        if (target.dataset.draggableTextbox) {
+            return;
+        }
+        target = target.parentElement;
+    }
+    // If the loop completes, it means we clicked outside any textbox.
+    setActiveTextBoxId(null);
   }
 
   // Effect to handle scroll-based active page detection
@@ -253,7 +261,7 @@ export default function EditPdfPage() {
               isPdfLoaded={!!pdfDoc}
             />
           )}
-          <div className="flex-1 flex flex-col relative">
+          <div className="flex-1 flex flex-col relative" onClick={handleContainerClick}>
             {pdfDoc ? (
               <>
                 <EditorToolbar 
@@ -277,7 +285,6 @@ export default function EditPdfPage() {
                     ref={mainContainerRef} 
                     className="flex-1 overflow-auto bg-secondary p-4 md:p-8"
                     style={{cursor: editorMode === 'text' ? 'text' : 'default'}}
-                    onClick={handleContainerClick}
                   >
                     <div className="flex flex-col items-center">
                       {pageInfos.map((pageInfo, index) => (

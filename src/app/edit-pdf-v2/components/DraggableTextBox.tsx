@@ -47,7 +47,7 @@ export function DraggableTextBox({
     const target = e.target as HTMLElement;
     if (target.dataset.resize) {
       setIsResizing(target.dataset.resize);
-    } else if (target === ref.current) {
+    } else {
        setIsDragging(true);
     }
   };
@@ -129,6 +129,7 @@ export function DraggableTextBox({
   return (
     <div
       ref={ref}
+      data-draggable-textbox="true"
       style={{
         position: "absolute",
         left: `${x * scale}px`,
@@ -138,7 +139,7 @@ export function DraggableTextBox({
         transformOrigin: "top left",
         cursor: isDragging ? 'grabbing' : 'grab',
       }}
-      className={cn("z-20 p-1", isActive && "border-2 border-blue-500 border-dashed")}
+      className={cn("z-20", isActive && "border-2 border-blue-500 border-dashed")}
       onMouseDown={handleMouseDown}
     >
       <div
@@ -157,6 +158,7 @@ export function DraggableTextBox({
           fontFamily: styles.fontFamily,
           color: styles.color,
           backgroundColor: styles.highlight === 'transparent' ? 'transparent' : styles.highlight,
+          padding: '2px',
         }}
         dangerouslySetInnerHTML={{ __html: content }}
       />

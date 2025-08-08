@@ -30,7 +30,26 @@ export function FloatingToolbar({ textBox, onStyleChange, editorRef }: FloatingT
   const applyStyle = (command: string, value?: string) => {
     if (editorRef.current) {
         editorRef.current.focus();
+
+        const selection = window.getSelection();
+        if(!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+            // No text selected, so select all text in the editor
+            const range = document.createRange();
+            range.selectNodeContents(editorRef.current);
+            selection?.removeAllRanges();
+            selection?.addRange(range);
+        }
+
         document.execCommand(command, false, value);
+        
+        // De-select text after applying style to prevent unwanted re-application
+        if(selection) {
+            selection.removeAllRanges();
+        }
+        
+        // Manually trigger a content update
+        const event = new Event('input', { bubbles: true, cancelable: true });
+        editorRef.current.dispatchEvent(event);
     }
   };
 
@@ -43,23 +62,27 @@ export function FloatingToolbar({ textBox, onStyleChange, editorRef }: FloatingT
   
   const handleHighlight = () => {
     const selection = window.getSelection();
-    if (!selection || selection.rangeCount === 0) return;
+    if (!selection || !editorRef.current) return;
 
+    editorRef.current.focus();
+
+    if (selection.rangeCount === 0 || selection.isCollapsed) {
+        // No text selected, highlight all
+        const range = document.createRange();
+        range.selectNodeContents(editorRef.current);
+        selection.removeAllRanges();
+        selection.addRange(range);
+    }
+    
     const range = selection.getRangeAt(0);
     const parent = range.commonAncestorContainer.parentElement;
 
     if (parent && parent.nodeName === 'SPAN' && parent.style.backgroundColor) {
         // Un-highlight: Unwrap the span
-        const text = document.createTextNode(parent.innerText);
-        parent.parentNode?.replaceChild(text, parent);
+        applyStyle('backColor', 'transparent');
     } else {
         // Highlight: apply style
         applyStyle('backColor', HIGHLIGHT_COLOR);
-    }
-    // Manually trigger a content update
-    if (editorRef.current) {
-        const event = new Event('input', { bubbles: true, cancelable: true });
-        editorRef.current.dispatchEvent(event);
     }
   }
 
@@ -80,7 +103,7 @@ export function FloatingToolbar({ textBox, onStyleChange, editorRef }: FloatingT
         </Select>
         <Select
           defaultValue={String(styles.fontSize)}
-          onValueChange={(value) => applyStyle('fontSize', value)}
+          onValueChange={(value) => applyStyle('fontSize', String(value))}
         >
           <SelectTrigger className="w-16 h-8 text-xs border-none focus:ring-0">
             <SelectValue placeholder="Size" />
@@ -150,5 +173,3 @@ function ColorPicker({ children, value, onChange, colors = COLORS }: {children: 
         </Popover>
     )
 }
-
-    
