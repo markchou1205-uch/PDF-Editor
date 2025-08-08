@@ -86,19 +86,6 @@ export default function EditPdfPage() {
       setPageInfos(pages => rotatePageLogic(pages, index, 90));
   }
 
-  const handleThumbnailClick = (index: number) => {
-    setActivePageIndex(index);
-    if (viewMode === 'thumbnail') {
-        setViewMode('editor');
-        // Ensure the editor scrolls to the selected page after switching
-        setTimeout(() => {
-            scrollToPage(index);
-        }, 0)
-    } else {
-        scrollToPage(index);
-    }
-  };
-
   const handleTogglePageSelection = (pageIndex: number) => {
     setSelectedPages(prevSelected => {
       const newSelected = new Set(prevSelected);
@@ -109,6 +96,15 @@ export default function EditPdfPage() {
       }
       return newSelected;
     });
+  };
+
+  const handleThumbnailClick = (index: number) => {
+    setActivePageIndex(index);
+    if (viewMode === 'thumbnail') {
+        handleTogglePageSelection(index);
+    } else {
+        scrollToPage(index);
+    }
   };
   
   const scrollToPage = (index: number) => {
