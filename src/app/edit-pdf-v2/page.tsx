@@ -38,6 +38,7 @@ export default function EditPdfPage() {
   const [editorMode, setEditorMode] = React.useState<EditorMode>("select");
   const [textBoxes, setTextBoxes] = React.useState<TextBox[]>([]);
   const [activeTextBoxId, setActiveTextBoxId] = React.useState<string | null>(null);
+  const editorRef = React.useRef<HTMLDivElement>(null);
 
   const { toast } = useToast();
   const mainContainerRef = React.useRef<HTMLDivElement>(null);
@@ -267,6 +268,7 @@ export default function EditPdfPage() {
                     <FloatingToolbar
                         textBox={activeTextBox}
                         onStyleChange={(newStyles) => updateTextBox(activeTextBox.id, { styles: {...activeTextBox.styles, ...newStyles} })}
+                        editorRef={editorRef}
                     />
                 )}
                 {viewMode === 'editor' ? (
@@ -299,6 +301,7 @@ export default function EditPdfPage() {
                                   onSelect={() => setActiveTextBoxId(tb.id)}
                                   onDelete={deleteTextBox}
                                   isActive={tb.id === activeTextBoxId}
+                                  editorRef={tb.id === activeTextBoxId ? editorRef : undefined}
                               />
                           ))}
                         </div>

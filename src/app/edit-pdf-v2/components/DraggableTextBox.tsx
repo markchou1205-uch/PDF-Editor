@@ -13,6 +13,7 @@ interface DraggableTextBoxProps {
   onSelect: () => void;
   onDelete: (id: string) => void;
   isActive: boolean;
+  editorRef?: React.RefObject<HTMLDivElement>;
 }
 
 export function DraggableTextBox({
@@ -22,21 +23,24 @@ export function DraggableTextBox({
   onSelect,
   onDelete,
   isActive,
+  editorRef
 }: DraggableTextBoxProps) {
   const { id, x, y, width, height, content, styles } = textBox;
   const [isDragging, setIsDragging] = React.useState(false);
   const [isResizing, setIsResizing] = React.useState<string | null>(null);
-  const [localContent, setLocalContent] = React.useState(content);
   const ref = React.useRef<HTMLDivElement>(null);
-  const editorRef = React.useRef<HTMLDivElement>(null);
+  const localEditorRef = React.useRef<HTMLDivElement>(null);
+  
+  const activeEditorRef = editorRef || localEditorRef;
+
 
   React.useEffect(() => {
-    if (isActive && editorRef.current) {
-      editorRef.current.focus();
-    } else if (!isActive && editorRef.current) {
-      editorRef.current.blur();
+    if (isActive && activeEditorRef.current) {
+        activeEditorRef.current.focus();
+    } else if (!isActive && activeEditorRef.current) {
+        activeEditorRef.current.blur();
     }
-  }, [isActive]);
+  }, [isActive, activeEditorRef]);
 
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     onSelect();
@@ -113,11 +117,7 @@ export function DraggableTextBox({
   }, [isDragging, isResizing, handleMouseMove, handleMouseUp]);
 
   const handleContentChange = (e: React.FormEvent<HTMLDivElement>) => {
-    setLocalContent(e.currentTarget.innerHTML);
-  };
-  
-  const handleBlur = () => {
-    onUpdate(id, { content: localContent });
+    onUpdate(id, { content: e.currentTarget.innerHTML });
   };
   
   const resizeHandles = [
@@ -142,11 +142,10 @@ export function DraggableTextBox({
       onMouseDown={handleMouseDown}
     >
       <div
-        ref={editorRef}
+        ref={activeEditorRef}
         contentEditable={isActive}
         suppressContentEditableWarning
         onInput={handleContentChange}
-        onBlur={handleBlur}
         onMouseDown={handleEditorMouseDown}
         style={{
           width: "100%",
@@ -157,10 +156,7 @@ export function DraggableTextBox({
           fontSize: styles.fontSize * scale,
           fontFamily: styles.fontFamily,
           color: styles.color,
-          fontWeight: styles.bold ? 'bold' : 'normal',
-          fontStyle: styles.italic ? 'italic' : 'normal',
-          textDecoration: `${styles.underline ? 'underline' : ''} ${styles.strikethrough ? 'line-through' : ''}`.trim(),
-          backgroundColor: styles.highlight,
+          backgroundColor: styles.highlight === 'transparent' ? 'transparent' : styles.highlight,
         }}
         dangerouslySetInnerHTML={{ __html: content }}
       />
