@@ -440,7 +440,7 @@ export default function EditPdfPage() {
         document.removeEventListener('mousemove', handleGlobalMouseMove);
         document.removeEventListener('mouseup', handleGlobalMouseUp);
     }
-  }, [isDrawingRef.current, activePageIndex, scale]);
+  }, [isDrawingRef.current, activePageIndex, scale, handlePageMouseMove, handlePageMouseUp]);
 
 
 
@@ -608,5 +608,3 @@ export default function EditPdfPage() {
     </div>
   );
 }
-
-    
