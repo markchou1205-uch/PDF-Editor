@@ -14,7 +14,7 @@ interface PdfPageProps {
   scale: number;
   onCanvasMouseDown: (pageIndex: number, x: number, y: number) => void;
   onCanvasMouseMove: (pageIndex: number, x: number, y: number) => void;
-  onCanvasMouseUp: (pageIndex: number, x: number, y: number) => void;
+  onCanvasMouseUp: (pageIndex: number) => void;
   isDrawing: boolean;
 }
 
@@ -136,8 +136,7 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMo
   }
   
   const handleMouseUp = (e: React.MouseEvent<HTMLDivElement>) => {
-      const {x, y} = getCoordsFromEvent(e);
-      onCanvasMouseUp(pageInfo.pageNumber - 1, x / scale, y / scale);
+      onCanvasMouseUp(pageInfo.pageNumber - 1);
   }
 
   return (
@@ -171,9 +170,7 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMo
             className="rounded-sm" 
             style={{ width: '100%', height: '100%', pointerEvents: 'none'}} 
           />
-           <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
-            {children}
-           </div>
+           {children}
         </div>
       {(isRendering || !hasBeenRendered) && (
           <div className="absolute inset-0 bg-white/50 flex items-center justify-center">
@@ -183,4 +180,3 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMo
     </div>
   );
 }
-
