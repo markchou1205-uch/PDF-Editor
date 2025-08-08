@@ -20,7 +20,6 @@ export function PdfPage({ pdfDoc, pageInfo, onVisible }: PdfPageProps) {
   const pageRef = React.useRef<PDFPageProxy | null>(null);
   const { ref: inViewRef, inView } = useInView({
     threshold: 0.1,
-    triggerOnce: false,
   });
   
   const [hasBeenRendered, setHasBeenRendered] = React.useState(false);
@@ -31,12 +30,16 @@ export function PdfPage({ pdfDoc, pageInfo, onVisible }: PdfPageProps) {
     }
   }, [inView, onVisible]);
 
+  // This effect will re-trigger rendering if the page becomes visible and hasn't been rendered yet,
+  // or if the rotation changes, requiring a re-render.
   React.useEffect(() => {
+    // Don't render if the canvas isn't in view or if it's already rendered and rotation hasn't changed.
     if (!inView || hasBeenRendered) return;
 
     let isCancelled = false;
 
     const renderPage = async () => {
+      // Ensure we have a canvas to render to.
       if (!canvasRef.current) return;
       
       setIsRendering(true);
@@ -44,6 +47,7 @@ export function PdfPage({ pdfDoc, pageInfo, onVisible }: PdfPageProps) {
       try {
         const page = await pdfDoc.getPage(pageInfo.pageNumber);
         pageRef.current = page;
+        
         if (isCancelled) {
           page.cleanup();
           return;
@@ -62,9 +66,10 @@ export function PdfPage({ pdfDoc, pageInfo, onVisible }: PdfPageProps) {
         }
 
         const dpr = window.devicePixelRatio || 1;
-        const scale = 2;
+        const scale = 2; // Render at a higher resolution for clarity.
         
-        const viewport = page.getViewport({ scale: scale * dpr, rotation: 0 }); // Always render unrotated
+        // We always get the viewport at 0 rotation and apply rotation with CSS.
+        const viewport = page.getViewport({ scale: scale * dpr, rotation: 0 }); 
         
         canvas.height = viewport.height;
         canvas.width = viewport.width;
@@ -77,12 +82,16 @@ export function PdfPage({ pdfDoc, pageInfo, onVisible }: PdfPageProps) {
           viewport: viewport,
         };
         
+        // Cancel any previous render task.
+        if (renderTaskRef.current) {
+            await renderTaskRef.current.cancel();
+        }
         renderTaskRef.current = page.render(renderContext);
 
         await renderTaskRef.current.promise;
         if (!isCancelled) {
           setIsRendering(false);
-          setHasBeenRendered(true);
+          setHasBeenRendered(true); // Mark as rendered
         }
       } catch (error: any) {
         if (error?.name !== 'RenderingCancelledException') {
@@ -92,6 +101,7 @@ export function PdfPage({ pdfDoc, pageInfo, onVisible }: PdfPageProps) {
             setIsRendering(false);
         }
       } finally {
+        // Ensure cleanup happens.
         renderTaskRef.current = null;
         if (pageRef.current) {
           pageRef.current.cleanup();
@@ -106,25 +116,28 @@ export function PdfPage({ pdfDoc, pageInfo, onVisible }: PdfPageProps) {
       isCancelled = true;
       if (renderTaskRef.current) {
         renderTaskRef.current.cancel();
+        renderTaskRef.current = null;
       }
       if (pageRef.current) {
         pageRef.current.cleanup();
+        pageRef.current = null;
       }
-      renderTaskRef.current = null;
-      pageRef.current = null;
     };
   }, [inView, hasBeenRendered, pdfDoc, pageInfo.pageNumber]);
 
+  // When rotation changes, we need to allow re-rendering
   React.useEffect(() => {
     setHasBeenRendered(false);
   }, [pageInfo.rotation]);
 
-
   const isRotated = pageInfo.rotation % 180 !== 0;
   
+  // Use a fallback for DPR on the server.
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   const displayWidth = pageInfo.width / dpr;
   const displayHeight = pageInfo.height / dpr;
+
+  // Swap width and height for the container if the page is rotated 90 or 270 degrees.
   const finalWidth = isRotated ? displayHeight : displayWidth;
   const finalHeight = isRotated ? displayWidth : displayHeight;
 
@@ -135,11 +148,12 @@ export function PdfPage({ pdfDoc, pageInfo, onVisible }: PdfPageProps) {
         style={{
           width: finalWidth,
           height: finalHeight,
+          transform: `rotate(${pageInfo.rotation}deg)`,
+          transformOrigin: 'center center',
         }}
       >
-        <div className="absolute inset-0" style={{
-            transform: `rotate(${pageInfo.rotation}deg)`,
-            transformOrigin: 'center center',
+        {/* This inner div is a correction container to re-center the canvas after rotation */}
+        <div className="absolute" style={{
             width: displayWidth,
             height: displayHeight,
             top: (finalHeight - displayHeight) / 2,
@@ -148,13 +162,7 @@ export function PdfPage({ pdfDoc, pageInfo, onVisible }: PdfPageProps) {
             <canvas ref={canvasRef} className="rounded-sm absolute top-0 left-0" />
         </div>
         {(isRendering || !hasBeenRendered) && (
-            <div 
-                className="absolute inset-0 bg-white/50 flex items-center justify-center"
-                style={{
-                  width: '100%',
-                  height: '100%',
-                 }}
-            >
+            <div className="absolute inset-0 bg-white/50 flex items-center justify-center">
               <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
             </div>
         )}

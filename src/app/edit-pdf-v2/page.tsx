@@ -69,9 +69,9 @@ export default function EditPdfPage() {
     }
   };
 
-  const handleRotate = (degrees: 90 | -90) => {
+  const handleRotateActivePage = () => {
     if (!pdfDoc) return;
-    const newPageInfos = rotatePageLogic(pageInfos, activePageIndex, degrees);
+    const newPageInfos = rotatePageLogic(pageInfos, activePageIndex, 90);
     setPageInfos(newPageInfos);
   };
   
@@ -86,9 +86,12 @@ export default function EditPdfPage() {
     const pageElement = document.getElementById(`page-${index + 1}`);
     if (pageElement && mainContainerRef.current) {
         const containerTop = mainContainerRef.current.offsetTop;
-        mainContainerRef.current.scrollTo({
-            top: pageElement.offsetTop - containerTop - 20, // Adjust for sticky header/padding
-            behavior: 'smooth'
+        // Use requestAnimationFrame to ensure the scroll happens after the DOM update.
+        requestAnimationFrame(() => {
+            mainContainerRef.current?.scrollTo({
+                top: pageElement.offsetTop - containerTop - 20, // Adjust for sticky header/padding
+                behavior: 'smooth'
+            });
         });
     }
   };
@@ -100,6 +103,45 @@ export default function EditPdfPage() {
         return newPageInfos;
     })
   }
+
+  // Effect to handle scroll-based active page detection
+  React.useEffect(() => {
+    const container = mainContainerRef.current;
+    if (!container) return;
+
+    const handleScroll = () => {
+        const containerTop = container.offsetTop + 60; // Toolbar height
+        let mostVisiblePageIndex = 0;
+        let maxVisibility = 0;
+
+        pageInfos.forEach((_, index) => {
+            const pageElement = document.getElementById(`page-${index + 1}`);
+            if (pageElement) {
+                const rect = pageElement.getBoundingClientRect();
+                const visibleHeight = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, containerTop));
+                const visibility = visibleHeight / rect.height;
+
+                if (visibility > maxVisibility) {
+                    maxVisibility = visibility;
+                    mostVisiblePageIndex = index;
+                }
+            }
+        });
+        
+        if (activePageIndex !== mostVisiblePageIndex) {
+           setActivePageIndex(mostVisiblePageIndex);
+        }
+    };
+
+    container.addEventListener('scroll', handleScroll, { passive: true });
+    // Initial check
+    handleScroll();
+
+    return () => {
+        container.removeEventListener('scroll', handleScroll);
+    };
+  }, [pageInfos, activePageIndex]);
+
 
   return (
     <div className="flex h-screen w-full bg-slate-50 text-foreground overflow-hidden font-sans">
@@ -115,17 +157,16 @@ export default function EditPdfPage() {
               onThumbnailClick={handleThumbnailClick}
               onPageInfoChange={handlePageInfoChange}
               onRotatePage={handleRotatePage}
-              onFileSelect={handleFileSelect}
               isPdfLoaded={!!pdfDoc}
             />
           <div className="flex-1 flex flex-col relative">
             {pdfDoc ? (
               <>
-                <EditorToolbar />
+                <EditorToolbar onRotate={handleRotateActivePage} canRotate={!!pdfDoc} />
                 <div ref={mainContainerRef} className="flex-1 overflow-auto bg-secondary p-4 md:p-8 space-y-4">
                   {pageInfos.map((pageInfo, index) => (
                     <PdfPage
-                      key={pageInfo.pageNumber}
+                      key={`${pageInfo.pageNumber}-${pageInfo.rotation}`}
                       pdfDoc={pdfDoc}
                       pageInfo={pageInfo}
                       onVisible={() => setActivePageIndex(index)}
@@ -151,7 +192,7 @@ export default function EditPdfPage() {
                     <UploadCloud className="h-16 w-16 text-muted-foreground mb-4" />
                     <h2 className="text-2xl font-bold tracking-tight">Upload your PDF</h2>
                     <p className="text-muted-foreground max-w-sm mx-auto mt-2">
-                      Click the 'Upload PDF' button to get started. Open, view, and rotate your documents with ease.
+                      Click the 'Upload' button to get started. Open, view, and rotate your documents with ease.
                     </p>
                   </>
                 )}

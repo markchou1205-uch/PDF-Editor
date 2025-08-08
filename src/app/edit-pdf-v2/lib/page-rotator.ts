@@ -3,7 +3,7 @@ import type { PageInfo } from '../types';
 export function rotatePage(
   pages: PageInfo[],
   pageIndex: number,
-  degrees: 90 | -90
+  degrees: 90
 ): PageInfo[] {
   return pages.map((page, index) => {
     if (index === pageIndex) {

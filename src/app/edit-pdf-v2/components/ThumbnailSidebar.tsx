@@ -20,7 +20,6 @@ interface ThumbnailSidebarProps {
   onThumbnailClick: (index: number) => void;
   onPageInfoChange: (index: number, pageInfo: PageInfo) => void;
   onRotatePage: (index: number) => void;
-  onFileSelect: (file: File | null) => void;
   isPdfLoaded: boolean;
 }
 
@@ -46,16 +45,20 @@ function Thumbnail({
     rootMargin: "200px 0px", // Load thumbnails 200px before they enter the viewport
   });
 
+  const [hasThumbnailBeenGenerated, setHasThumbnailBeenGenerated] = React.useState(!!pageInfo.thumbnailDataUrl);
+
+
   React.useEffect(() => {
     let isCancelled = false;
-    if (inView && !pageInfo.thumbnailDataUrl) {
+    if (inView && !hasThumbnailBeenGenerated) {
       const generateThumbnail = async () => {
         try {
           const page = await pdfDoc.getPage(pageInfo.pageNumber);
-          const thumbnailDataUrl = await createThumbnail(page, 0); 
+          const thumbnailDataUrl = await createThumbnail(page, pageInfo.rotation);
           page.cleanup();
           if (!isCancelled) {
             onPageInfoChange(pageIndex, { ...pageInfo, thumbnailDataUrl });
+            setHasThumbnailBeenGenerated(true);
           }
         } catch (error) {
           console.error("Failed to generate thumbnail", error);
@@ -66,7 +69,12 @@ function Thumbnail({
     return () => {
       isCancelled = true;
     };
-  }, [inView, pageInfo, pdfDoc, pageIndex, onPageInfoChange]);
+  }, [inView, hasThumbnailBeenGenerated, pageInfo, pdfDoc, pageIndex, onPageInfoChange]);
+  
+  // Reset generation state if rotation changes
+  React.useEffect(() => {
+      setHasThumbnailBeenGenerated(false);
+  }, [pageInfo.rotation]);
 
   const isRotated = pageInfo.rotation % 180 !== 0;
 
@@ -82,8 +90,12 @@ function Thumbnail({
              isActive ? "border-blue-600" : "border-transparent"
              )}>
                 <div 
-                    className="transition-all duration-300"
+                    className="transition-transform duration-300 ease-in-out"
                     style={{
+                        transform: `rotate(${pageInfo.rotation}deg)`,
+                        transformOrigin: 'center center',
+                        width: '100%',
+                        height: '100%',
                         aspectRatio: isRotated ? '10/7' : '7/10',
                     }}
                 >
@@ -91,12 +103,9 @@ function Thumbnail({
                     <Image
                         src={pageInfo.thumbnailDataUrl}
                         alt={`Thumbnail of page ${pageInfo.pageNumber}`}
-                        width={140}
-                        height={198}
-                        className="object-contain w-full h-full transition-transform duration-300 ease-in-out"
-                        style={{
-                            transform: `rotate(${pageInfo.rotation}deg)`
-                        }}
+                        width={isRotated ? 198 : 140}
+                        height={isRotated ? 140 : 198}
+                        className="object-contain"
                     />
                     ) : (
                     <Skeleton className="w-full h-full" style={{aspectRatio: '7/10'}} />
@@ -123,7 +132,6 @@ export function ThumbnailSidebar({
   onThumbnailClick,
   onPageInfoChange,
   onRotatePage,
-  onFileSelect,
   isPdfLoaded
 }: ThumbnailSidebarProps) {
   const activeThumbnailRef = React.useRef<HTMLDivElement>(null);
@@ -162,7 +170,7 @@ export function ThumbnailSidebar({
       <ScrollArea className="flex-1">
         <div className="p-2 pt-4 space-y-2 flex flex-col items-center">
             {isPdfLoaded && pdfDoc && pageInfos.map((page, index) => (
-                <div key={page.pageNumber} ref={index === activePageIndex ? activeThumbnailRef : null}>
+                <div key={`${page.pageNumber}-${page.rotation}`} ref={index === activePageIndex ? activeThumbnailRef : null}>
                 <Thumbnail
                     pdfDoc={pdfDoc}
                     pageInfo={page}

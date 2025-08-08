@@ -12,9 +12,15 @@ import {
   Square,
   Image as ImageIcon,
   ChevronDown,
+  RotateCw,
 } from 'lucide-react';
 
-export function EditorToolbar() {
+interface EditorToolbarProps {
+    onRotate: () => void;
+    canRotate: boolean;
+}
+
+export function EditorToolbar({ onRotate, canRotate }: EditorToolbarProps) {
   return (
     <div className="bg-white border-b p-2 flex items-center justify-center gap-4 z-10">
       <Tabs defaultValue="annotate" className="w-auto">
@@ -55,7 +61,9 @@ export function EditorToolbar() {
          <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600">
             <ImageIcon className="h-5 w-5" />
         </Button>
-
+         <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600" onClick={onRotate} disabled={!canRotate}>
+            <RotateCw className="h-5 w-5" />
+        </Button>
       </div>
     </div>
   );
