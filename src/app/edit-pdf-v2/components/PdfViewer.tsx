@@ -17,29 +17,36 @@ export function PdfViewer({ pdfDoc, pageInfo }: PdfViewerProps) {
   const renderTaskRef = React.useRef<RenderTask | null>(null);
 
   React.useEffect(() => {
-    let isCancelled = false;
+    // If there's an ongoing render, cancel it.
+    if (renderTaskRef.current) {
+      renderTaskRef.current.cancel();
+    }
 
     const renderPage = async () => {
       if (!canvasRef.current) return;
       
-      // If there's an ongoing render, cancel it immediately.
-      if (renderTaskRef.current) {
-        renderTaskRef.current.cancel();
-        renderTaskRef.current = null;
-      }
-
       setIsRendering(true);
 
+      let renderTask: RenderTask | null = null;
       try {
         const page = await pdfDoc.getPage(pageInfo.pageNumber);
         
         const canvas = canvasRef.current;
+        if (!canvas) {
+            page.cleanup();
+            return;
+        }
+
         const ctx = canvas.getContext("2d");
-        if (!ctx) return;
+        if (!ctx) {
+            page.cleanup();
+            return;
+        }
 
         const dpr = window.devicePixelRatio || 1;
         const scale = 2;
         
+        // We always get the viewport with 0 rotation because the rotation is handled by CSS transform
         const viewport = page.getViewport({ scale: scale * dpr, rotation: 0 });
         
         canvas.height = viewport.height;
@@ -53,29 +60,24 @@ export function PdfViewer({ pdfDoc, pageInfo }: PdfViewerProps) {
           viewport: viewport,
         };
         
-        const task = page.render(renderContext);
-        renderTaskRef.current = task;
+        renderTask = page.render(renderContext);
+        renderTaskRef.current = renderTask;
 
-        await task.promise;
+        await renderTask.promise;
 
-        if (!isCancelled) {
-          setIsRendering(false);
-          renderTaskRef.current = null;
-        }
+        renderTaskRef.current = null;
+        setIsRendering(false);
       } catch (error: any) {
         if (error?.name !== 'RenderingCancelledException') {
             console.error(`Failed to render page ${pageInfo.pageNumber}`, error);
-            if (!isCancelled) {
-              setIsRendering(false);
-            }
         }
+        setIsRendering(false);
       }
     };
 
     renderPage();
 
     return () => {
-      isCancelled = true;
       if (renderTaskRef.current) {
         renderTaskRef.current.cancel();
         renderTaskRef.current = null;
