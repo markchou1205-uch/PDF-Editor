@@ -263,6 +263,13 @@ export default function EditPdfPage() {
   
   const handlePageMouseMove = (pageIndex: number, x: number, y: number) => {
     if(editorMode === 'shape' && isDrawingRef.current && drawingShape && drawingShape.points.length > 0) {
+      if(drawingShape.type === 'freehand'){
+        setDrawingShape(prev => {
+          if(!prev) return null;
+          return { ...prev, points: [...prev.points, {x, y}] }
+        });
+        return;
+      }
       const startPoint = drawingShape.points[0];
       const newWidth = Math.abs(x - startPoint.x);
       const newHeight = Math.abs(y - startPoint.y);
@@ -287,8 +294,23 @@ export default function EditPdfPage() {
   
   const handlePageMouseUp = (pageIndex: number, x: number, y: number) => {
      if(editorMode === 'shape' && isDrawingRef.current && drawingShape && drawingShape.points.length > 0) {
+       let finalShape = {...drawingShape};
+       if(finalShape.type === 'freehand'){
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+          finalShape.points.forEach(p => {
+            minX = Math.min(minX, p.x);
+            minY = Math.min(minY, p.y);
+            maxX = Math.max(maxX, p.x);
+            maxY = Math.max(maxY, p.y);
+          });
+          finalShape.x = minX;
+          finalShape.y = minY;
+          finalShape.width = maxX - minX;
+          finalShape.height = maxY - minY;
+       }
+
        const newShape: Shape = {
-         ...drawingShape,
+         ...finalShape,
          id: `shape-${Date.now()}`,
        }
        setShapes(prev => [...prev, newShape]);

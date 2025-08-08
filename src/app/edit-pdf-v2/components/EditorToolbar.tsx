@@ -68,11 +68,8 @@ export function EditorToolbar({
                     <Type className="h-5 w-5" />
                 </Button>
                 <div className="flex items-center">
-                    <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600 rounded-r-none">
+                    <Button variant="ghost" size="icon" className={cn("h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600", editorMode === 'shape' && 'bg-blue-600 text-white hover:bg-blue-700')} onClick={setMode('shape', 'freehand')}>
                         <Pencil className="h-5 w-5" />
-                    </Button>
-                    <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600 rounded-l-none -ml-px px-1.5">
-                        <ChevronDown className="h-5 w-5" />
                     </Button>
                 </div>
                 <div className="flex items-center">
@@ -139,5 +136,3 @@ export function EditorToolbar({
     </div>
   );
 }
-
-    

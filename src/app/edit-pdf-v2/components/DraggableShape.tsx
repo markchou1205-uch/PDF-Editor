@@ -6,18 +6,26 @@ import type { Shape } from "../types";
 import { cn } from "@/lib/utils";
 import { X } from "lucide-react";
 
-interface DraggableShapeProps {
-  shape: Shape;
-  scale: number;
-  onUpdate: (id: string, newProps: Partial<Shape>) => void;
-  onSelect: () => void;
-  onDelete: (id: string) => void;
-  isActive: boolean;
+// Helper function to smooth the freehand path
+function getSmoothedPath(points: {x: number, y: number}[]): string {
+    if (points.length < 2) return "";
+
+    const pathData = points.map((point, i) => {
+        if (i === 0) return `M ${point.x} ${point.y}`;
+        const prevPoint = points[i-1];
+        const midPoint = { x: (prevPoint.x + point.x) / 2, y: (prevPoint.y + point.y) / 2 };
+        return `Q ${prevPoint.x} ${prevPoint.y}, ${midPoint.x} ${midPoint.y}`;
+    }).join(' ');
+
+    const lastPoint = points[points.length-1];
+    const secondLastPoint = points[points.length-2] || points[0];
+    return `${pathData} T ${lastPoint.x} ${lastPoint.y}`;
 }
+
 
 function getShapePath(shape: Shape): string {
     const { type, width, height, points } = shape;
-    if (type !== 'line' && type !== 'arrow' && (!width || !height)) return "";
+    if (type !== 'line' && type !== 'arrow' && type !== 'freehand' && (!width || !height)) return "";
 
     switch (type) {
         case 'rectangle':
@@ -55,6 +63,11 @@ function getShapePath(shape: Shape): string {
             
             return `M ${relativeStartX} ${relativeStartY} L ${relativeEndX} ${relativeEndY} M ${relativeEndX} ${relativeEndY} L ${p1x} ${p1y} M ${relativeEndX} ${relativeEndY} L ${p2x} ${p2y}`;
         }
+        case 'freehand': {
+            if (points.length < 2) return "";
+            const relativePoints = points.map(p => ({ x: p.x - shape.x, y: p.y - shape.y }));
+            return getSmoothedPath(relativePoints);
+        }
         default:
             return "";
     }
@@ -81,6 +94,7 @@ export function DraggableShape({
     e.stopPropagation();
 
     const target = e.target as HTMLElement;
+    
     if (target.dataset.resize) {
       setIsResizing(target.dataset.resize);
     } else {
@@ -117,16 +131,16 @@ export function DraggableShape({
         
         let updateProps: Partial<Shape> = { x: newX, y: newY };
 
-        if(type === 'line' || type === 'arrow'){
+        if(type === 'line' || type === 'arrow' || type === 'freehand'){
             updateProps.points = initialShape.points.map(p => ({ x: p.x + dx, y: p.y + dy }));
         }
         onUpdate(id, updateProps);
 
       } else if (isResizing) {
-        const { x: initialX, y: initialY, width: initialWidth, height: initialHeight, points: initialPoints } = initialShape;
         
         if (type === 'line' || type === 'arrow') {
-            const newPoints = [...initialPoints];
+            const { points: initialPoints } = initialShape;
+            const newPoints = JSON.parse(JSON.stringify(initialPoints)); // Deep copy
             const startPoint = newPoints[0];
             const endPoint = newPoints[1];
 
@@ -153,6 +167,8 @@ export function DraggableShape({
             return;
         }
 
+        const { x: initialX, y: initialY, width: initialWidth, height: initialHeight } = initialShape;
+
         let newX = initialX;
         let newY = initialY;
         let newWidth = initialWidth;
@@ -170,10 +186,14 @@ export function DraggableShape({
         }
         
         if (newWidth < 0) {
+            const anchor = isResizing.includes('l') ? 'r' : 'l';
+            setIsResizing(isResizing.replace(isResizing.includes('l') ? 'l' : 'r', anchor));
             newX = newX + newWidth;
             newWidth = Math.abs(newWidth);
         }
         if (newHeight < 0) {
+            const anchor = isResizing.includes('t') ? 'b' : 't';
+            setIsResizing(isResizing.replace(isResizing.includes('t') ? 't' : 'b', anchor));
             newY = newY + newHeight;
             newHeight = Math.abs(newHeight);
         }
@@ -217,7 +237,7 @@ export function DraggableShape({
         { position: 'top-left', cursor: 'nwse-resize', 'data-resize': 'tl' },
         { position: 'bottom-right', cursor: 'nwse-resize', 'data-resize': 'br' },
       ]
-    : [
+    : type === 'freehand' ? [] : [
         { position: 'top-left', cursor: 'nwse-resize', 'data-resize': 'tl' },
         { position: 'top-right', cursor: 'nesw-resize', 'data-resize': 'tr' },
         { position: 'bottom-left', cursor: 'nesw-resize', 'data-resize': 'bl' },
@@ -238,7 +258,7 @@ export function DraggableShape({
         transformOrigin: "top left",
         cursor: isDragging ? 'grabbing' : 'grab',
       }}
-      className={cn(isActive && "border-2 border-blue-500 border-dashed", "transition-transform")}
+      className={cn(isActive && "border-2 border-blue-500 border-dashed", "transition-transform", type === 'freehand' && 'border-none')}
       onMouseDown={handleMouseDown}
     >
       <svg
@@ -252,6 +272,8 @@ export function DraggableShape({
           stroke={stroke}
           fill={fill}
           strokeWidth={strokeWidth}
+          strokeLinecap={type === 'freehand' ? 'round' : 'butt'}
+          strokeLinejoin={type === 'freehand' ? 'round' : 'miter'}
           style={{pointerEvents: 'auto'}}
         />
       </svg>
