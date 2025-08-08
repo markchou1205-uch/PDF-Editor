@@ -4,12 +4,14 @@
 import * as React from "react";
 import type { TextBox } from "../types";
 import { cn } from "@/lib/utils";
+import { X } from "lucide-react";
 
 interface DraggableTextBoxProps {
   textBox: TextBox;
   scale: number;
   onUpdate: (id: string, newProps: Partial<TextBox>) => void;
   onSelect: () => void;
+  onDelete: (id: string) => void;
   isActive: boolean;
 }
 
@@ -18,6 +20,7 @@ export function DraggableTextBox({
   scale,
   onUpdate,
   onSelect,
+  onDelete,
   isActive,
 }: DraggableTextBoxProps) {
   const { id, x, y, width, height, content, styles } = textBox;
@@ -36,8 +39,6 @@ export function DraggableTextBox({
   }, [isActive]);
 
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    // Only start dragging or resizing if the event target is the container itself or a resize handle.
-    // This prevents dragging when clicking inside the contentEditable area.
     onSelect();
     const target = e.target as HTMLElement;
     if (target.dataset.resize) {
@@ -49,9 +50,13 @@ export function DraggableTextBox({
   
   const handleEditorMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
       onSelect();
-      e.stopPropagation(); // Prevent the drag handler on the parent from firing
+      e.stopPropagation(); 
   }
 
+  const handleDeleteClick = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      onDelete(id);
+  }
 
   const handleMouseMove = React.useCallback(
     (e: MouseEvent) => {
@@ -115,19 +120,9 @@ export function DraggableTextBox({
     onUpdate(id, { content: localContent });
   };
   
-  const applyStyleToSelection = (command: string, value: any = null) => {
-      document.execCommand(command, false, value);
-      editorRef.current?.focus();
-  }
-
   const resizeHandles = [
     { position: "top-left", cursor: "nwse-resize", 'data-resize': "tl" },
-    { position: "top-center", cursor: "ns-resize", 'data-resize': "t" },
-    { position: "top-right", cursor: "nesw-resize", 'data-resize': "tr" },
-    { position: "middle-left", cursor: "ew-resize", 'data-resize': "l" },
-    { position: "middle-right", cursor: "ew-resize", 'data-resize': "r" },
     { position: "bottom-left", cursor: "nesw-resize", 'data-resize': "bl" },
-    { position: "bottom-center", cursor: "ns-resize", 'data-resize': "b" },
     { position: "bottom-right", cursor: "nwse-resize", 'data-resize': "br" },
   ]
 
@@ -169,19 +164,29 @@ export function DraggableTextBox({
         }}
         dangerouslySetInnerHTML={{ __html: content }}
       />
-      {isActive && resizeHandles.map(handle => (
-        <div 
-            key={handle.position}
-            data-resize={handle['data-resize']}
-            className="absolute bg-white border border-blue-500 w-2.5 h-2.5 -m-1.5"
-            style={{
-                cursor: handle.cursor,
-                top: handle.position.includes('top') ? '0' : handle.position.includes('bottom') ? '100%' : '50%',
-                left: handle.position.includes('left') ? '0' : handle.position.includes('right') ? '100%' : '50%',
-                transform: `translate(${handle.position.includes('center') || handle.position.includes('middle') ? '-50%' : '0'}, ${handle.position.includes('center') || handle.position.includes('middle') ? '-50%' : '0'})`
-            }}
-        />
-      ))}
+      {isActive && (
+          <>
+            {resizeHandles.map(handle => (
+                <div 
+                    key={handle.position}
+                    data-resize={handle['data-resize']}
+                    className="absolute bg-white border border-blue-500 w-2.5 h-2.5 -m-1.5"
+                    style={{
+                        cursor: handle.cursor,
+                        top: handle.position.includes('top') ? '0' : '100%',
+                        left: handle.position.includes('left') ? '0' : '100%',
+                    }}
+                />
+            ))}
+            <button
+                onClick={handleDeleteClick}
+                className="absolute top-0 right-0 -m-1.5 w-4 h-4 rounded-full bg-blue-600 text-white flex items-center justify-center border border-white"
+                style={{cursor: 'pointer'}}
+            >
+                <X className="w-3 h-3"/>
+            </button>
+          </>
+      )}
     </div>
   );
 }

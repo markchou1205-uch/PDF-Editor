@@ -166,14 +166,17 @@ export default function EditPdfPage() {
   const updateTextBox = (id: string, newProps: Partial<TextBox>) => {
       setTextBoxes(prev => prev.map(tb => tb.id === id ? {...tb, ...newProps} : tb));
   }
+  
+  const deleteTextBox = (id: string) => {
+      setTextBoxes(prev => prev.filter(tb => tb.id !== id));
+      setActiveTextBoxId(null);
+  }
 
   const activeTextBox = React.useMemo(() => {
     return textBoxes.find(tb => tb.id === activeTextBoxId) || null;
   }, [textBoxes, activeTextBoxId]);
 
   const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {
-      // If the click is on the container itself and not on a child (like a textbox),
-      // then deselect the active text box.
       if(e.target === e.currentTarget) {
           setActiveTextBoxId(null);
       }
@@ -219,7 +222,7 @@ export default function EditPdfPage() {
     };
 
     container.addEventListener('scroll', handleScroll);
-    handleScroll(); // Initial check
+    handleScroll();
 
     return () => {
       clearTimeout(timeoutId);
@@ -294,6 +297,7 @@ export default function EditPdfPage() {
                                   scale={scale}
                                   onUpdate={updateTextBox}
                                   onSelect={() => setActiveTextBoxId(tb.id)}
+                                  onDelete={deleteTextBox}
                                   isActive={tb.id === activeTextBoxId}
                               />
                           ))}
@@ -346,6 +350,3 @@ export default function EditPdfPage() {
     </div>
   );
 }
-
-
-    
