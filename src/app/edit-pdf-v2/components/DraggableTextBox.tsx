@@ -36,19 +36,25 @@ export function DraggableTextBox({
   }, [isActive]);
 
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    e.stopPropagation();
+    // Only start dragging or resizing if the event target is the container itself or a resize handle.
+    // This prevents dragging when clicking inside the contentEditable area.
     onSelect();
     const target = e.target as HTMLElement;
     if (target.dataset.resize) {
       setIsResizing(target.dataset.resize);
-    } else {
-      setIsDragging(true);
+    } else if (target === ref.current) {
+       setIsDragging(true);
     }
   };
+  
+  const handleEditorMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+      onSelect();
+      e.stopPropagation(); // Prevent the drag handler on the parent from firing
+  }
+
 
   const handleMouseMove = React.useCallback(
     (e: MouseEvent) => {
-      e.stopPropagation();
       if (isDragging) {
         onUpdate(id, {
           x: x + e.movementX / scale,
@@ -137,7 +143,7 @@ export function DraggableTextBox({
         transformOrigin: "top left",
         cursor: isDragging ? 'grabbing' : 'grab',
       }}
-      className={cn("z-20", isActive && "border-2 border-blue-500 border-dashed")}
+      className={cn("z-20 p-1", isActive && "border-2 border-blue-500 border-dashed")}
       onMouseDown={handleMouseDown}
     >
       <div
@@ -146,7 +152,7 @@ export function DraggableTextBox({
         suppressContentEditableWarning
         onInput={handleContentChange}
         onBlur={handleBlur}
-        onClick={(e) => e.stopPropagation()}
+        onMouseDown={handleEditorMouseDown}
         style={{
           width: "100%",
           height: "100%",
@@ -167,7 +173,7 @@ export function DraggableTextBox({
         <div 
             key={handle.position}
             data-resize={handle['data-resize']}
-            className="absolute bg-white border border-blue-500 w-2 h-2 -m-1"
+            className="absolute bg-white border border-blue-500 w-2.5 h-2.5 -m-1.5"
             style={{
                 cursor: handle.cursor,
                 top: handle.position.includes('top') ? '0' : handle.position.includes('bottom') ? '100%' : '50%',
@@ -179,5 +185,3 @@ export function DraggableTextBox({
     </div>
   );
 }
-
-    
