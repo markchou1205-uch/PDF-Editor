@@ -31,6 +31,7 @@ export default function EditPdfPage() {
   const [isLoading, setIsLoading] = React.useState(false);
   const [fileName, setFileName] = React.useState<string | null>(null);
   const [viewMode, setViewMode] = React.useState<'editor' | 'thumbnail'>('editor');
+  const [selectedPages, setSelectedPages] = React.useState<Set<number>>(new Set());
   const { toast } = useToast();
   const mainContainerRef = React.useRef<HTMLDivElement>(null);
 
@@ -50,6 +51,7 @@ export default function EditPdfPage() {
     setPageInfos([]);
     setScale(1);
     setFileName(file.name);
+    setSelectedPages(new Set());
     if (pdfDoc) {
       await pdfDoc.destroy();
       setPdfDoc(null);
@@ -95,6 +97,18 @@ export default function EditPdfPage() {
     } else {
         scrollToPage(index);
     }
+  };
+
+  const handleTogglePageSelection = (pageIndex: number) => {
+    setSelectedPages(prevSelected => {
+      const newSelected = new Set(prevSelected);
+      if (newSelected.has(pageIndex)) {
+        newSelected.delete(pageIndex);
+      } else {
+        newSelected.add(pageIndex);
+      }
+      return newSelected;
+    });
   };
   
   const scrollToPage = (index: number) => {
@@ -232,6 +246,8 @@ export default function EditPdfPage() {
                         onThumbnailClick={handleThumbnailClick}
                         onPageInfoChange={handlePageInfoChange}
                         onRotatePage={handleRotatePage}
+                        selectedPages={selectedPages}
+                        onTogglePageSelection={handleTogglePageSelection}
                     />
                 )}
               </>

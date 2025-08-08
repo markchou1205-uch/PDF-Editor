@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Copy, RotateCw, Trash2 } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 
 interface ThumbnailProps {
   pdfDoc: PDFDocumentProxy;
@@ -20,6 +21,8 @@ interface ThumbnailProps {
   onPageInfoChange: (index: number, pageInfo: PageInfo) => void;
   onRotate: () => void;
   pageIndex: number;
+  isSelected: boolean;
+  onToggleSelection: () => void;
 }
 
 function Thumbnail({
@@ -29,6 +32,8 @@ function Thumbnail({
   onPageInfoChange,
   onRotate,
   pageIndex,
+  isSelected,
+  onToggleSelection,
 }: ThumbnailProps) {
   const { ref, inView } = useInView({
     triggerOnce: true,
@@ -98,7 +103,8 @@ function Thumbnail({
         >
             <button 
                 onClick={onClick} 
-                className={cn("bg-white rounded-md border-2 shadow-sm overflow-hidden flex items-center justify-center transition-all duration-300 border-transparent hover:border-blue-600"
+                className={cn("bg-white rounded-md border-2 shadow-sm overflow-hidden flex items-center justify-center transition-all duration-300 hover:border-blue-600",
+                    isSelected ? "border-blue-600" : "border-transparent"
                 )}
                 style={{
                     width: containerWidth,
@@ -126,6 +132,9 @@ function Thumbnail({
                     )}
                 </div>
             </button>
+            <div className="absolute top-2 left-2 z-10" onClick={(e) => { e.stopPropagation(); onToggleSelection(); }}>
+                <Checkbox checked={isSelected} className="h-5 w-5 bg-white" />
+            </div>
             <div className="absolute bottom-2 left-1/2 -translate-x-1/2 hidden group-hover:flex gap-1">
                 <Button variant="outline" size="icon" className="h-7 w-7 bg-white/80 backdrop-blur-sm hover:bg-white"><Copy className="h-4 w-4" /></Button>
                 <Button variant="outline" size="icon" className="h-7 w-7 bg-white/80 backdrop-blur-sm hover:bg-white" onClick={onRotate}><RotateCw className="h-4 w-4" /></Button>
@@ -143,6 +152,8 @@ interface ThumbnailGridProps {
   onThumbnailClick: (index: number) => void;
   onPageInfoChange: (index: number, pageInfo: PageInfo) => void;
   onRotatePage: (index: number) => void;
+  selectedPages: Set<number>;
+  onTogglePageSelection: (index: number) => void;
 }
 
 export function ThumbnailGrid({
@@ -151,6 +162,8 @@ export function ThumbnailGrid({
   onThumbnailClick,
   onPageInfoChange,
   onRotatePage,
+  selectedPages,
+  onTogglePageSelection,
 }: ThumbnailGridProps) {
 
   return (
@@ -165,6 +178,8 @@ export function ThumbnailGrid({
                     onClick={() => onThumbnailClick(index)}
                     onPageInfoChange={onPageInfoChange}
                     onRotate={() => onRotatePage(index)}
+                    isSelected={selectedPages.has(index)}
+                    onToggleSelection={() => onTogglePageSelection(index)}
                 />
                 </div>
             ))}
