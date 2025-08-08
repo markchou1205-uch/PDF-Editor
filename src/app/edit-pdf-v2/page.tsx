@@ -246,68 +246,70 @@ export default function EditPdfPage() {
   }
   
   const handlePageMouseDown = (pageIndex: number, x: number, y: number) => {
-    if(editorMode === 'text'){
+    if (editorMode === 'text') {
       handleAddTextBox(pageIndex, x, y);
     } else if (editorMode === 'shape' && drawingShape) {
-       isDrawingRef.current = true;
-       setDrawingShape({
-        ...drawingShape,
+      isDrawingRef.current = true;
+      setDrawingShape(prev => prev ? {
+        ...prev,
         pageIndex,
         x,
         y,
         width: 0,
         height: 0,
-        points: [{x, y}]
-      });
+        points: [{ x, y }]
+      } : null);
     }
-  }
-  
-  const handlePageMouseMove = (pageIndex: number, x: number, y: number) => {
-    if(editorMode === 'shape' && isDrawingRef.current && drawingShape && drawingShape.points.length > 0) {
-      
-      const currentShape = drawingShape;
+  };
 
-      if(currentShape.type === 'freehand'){
-        const newPoints = [...currentShape.points, { x, y }];
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        newPoints.forEach(p => {
-          minX = Math.min(minX, p.x);
-          minY = Math.min(minY, p.y);
-          maxX = Math.max(maxX, p.x);
-          maxY = Math.max(maxY, p.y);
-        });
-        setDrawingShape({ 
-          ...currentShape, 
-          points: newPoints,
-          x: minX,
-          y: minY,
-          width: maxX - minX,
-          height: maxY - minY,
-        });
-        return;
-      }
-      
-      const startPoint = currentShape.points[0];
-      const newWidth = Math.abs(x - startPoint.x);
-      const newHeight = Math.abs(y - startPoint.y);
-      const newX = Math.min(x, startPoint.x);
-      const newY = Math.min(y, startPoint.y);
-      
-      let updatedPoints = currentShape.points;
-      if (currentShape.type === 'line' || currentShape.type === 'arrow') {
-        updatedPoints = [startPoint, {x, y}]
-      }
-      
-      setDrawingShape({
-        ...currentShape,
-        x: newX,
-        y: newY,
-        width: newWidth,
-        height: newHeight,
-        points: updatedPoints,
+  const handlePageMouseMove = (pageIndex: number, x: number, y: number) => {
+    if (editorMode === 'shape' && isDrawingRef.current && drawingShape) {
+      setDrawingShape(currentShape => {
+        if (!currentShape || currentShape.points.length === 0) return currentShape;
+
+        const newShape = { ...currentShape };
+
+        if (newShape.type === 'freehand') {
+          const newPoints = [...newShape.points, { x, y }];
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+          newPoints.forEach(p => {
+            minX = Math.min(minX, p.x);
+            minY = Math.min(minY, p.y);
+            maxX = Math.max(maxX, p.x);
+            maxY = Math.max(maxY, p.y);
+          });
+          return {
+            ...newShape,
+            points: newPoints,
+            x: minX,
+            y: minY,
+            width: maxX - minX,
+            height: maxY - minY,
+          };
+        }
+
+        const startPoint = newShape.points[0];
+        const newWidth = Math.abs(x - startPoint.x);
+        const newHeight = Math.abs(y - startPoint.y);
+        const newX = Math.min(x, startPoint.x);
+        const newY = Math.min(y, startPoint.y);
+
+        let updatedPoints = newShape.points;
+        if (newShape.type === 'line' || newShape.type === 'arrow') {
+          updatedPoints = [startPoint, { x, y }];
+        }
+
+        return {
+          ...newShape,
+          x: newX,
+          y: newY,
+          width: newWidth,
+          height: newHeight,
+          points: updatedPoints,
+        };
       });
     }
-  }
+  };
   
   const handlePageMouseUp = (pageIndex: number, x: number, y: number) => {
      if(editorMode === 'shape' && isDrawingRef.current && drawingShape && drawingShape.points.length > 0) {
@@ -429,7 +431,6 @@ export default function EditPdfPage() {
             const finalX = pageData ? pageData.x : 0;
             const finalY = pageData ? pageData.y : 0;
             handlePageMouseUp(finalPageIndex, finalX, finalY);
-            isDrawingRef.current = false; // Ensure it's reset
         }
     }
 
@@ -608,3 +609,6 @@ export default function EditPdfPage() {
     </div>
   );
 }
+
+
+    
