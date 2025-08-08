@@ -75,19 +75,28 @@ function Thumbnail({
       setHasThumbnailBeenGenerated(false);
   }, [rotation]);
 
+
   const isRotated = pageInfo.rotation % 180 !== 0;
-  
+
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   const originalWidth = pageInfo.width / (2 * dpr);
   const originalHeight = pageInfo.height / (2 * dpr);
 
   const aspectRatio = originalWidth / originalHeight;
-  const thumbWidth = 140;
-  const thumbHeight = thumbWidth / aspectRatio;
+  const thumbContainerWidth = 140;
 
+  let thumbWidth, thumbHeight;
+
+  if (aspectRatio > 1) { // Landscape
+    thumbWidth = thumbContainerWidth;
+    thumbHeight = thumbWidth / aspectRatio;
+  } else { // Portrait or square
+    thumbHeight = thumbContainerWidth;
+    thumbWidth = thumbHeight * aspectRatio;
+  }
+  
   const containerWidth = isRotated ? thumbHeight : thumbWidth;
   const containerHeight = isRotated ? thumbWidth : thumbHeight;
-
 
   return (
     <div
@@ -96,7 +105,10 @@ function Thumbnail({
         "flex flex-col items-center gap-2 p-2 w-full",
       )}
     >
-        <div className="relative group w-[140px]">
+        <div 
+          className="relative group w-[140px] flex justify-center items-center"
+          style={{ height: `${thumbContainerWidth / Math.min(1, aspectRatio)}px`}}
+        >
             <button 
                 onClick={onClick} 
                 className={cn("w-full bg-white rounded-md border-2 shadow-sm overflow-hidden flex items-center justify-center transition-all duration-300",
@@ -105,7 +117,6 @@ function Thumbnail({
                 style={{
                     width: containerWidth,
                     height: containerHeight,
-                    margin: '0 auto'
                 }}
              >
                 <div 
@@ -121,7 +132,7 @@ function Thumbnail({
                     <Image
                         src={pageInfo.thumbnailDataUrl}
                         alt={`Thumbnail of page ${pageInfo.pageNumber}`}
-                        layout="fill"
+                        fill
                         objectFit="contain"
                     />
                     ) : (
