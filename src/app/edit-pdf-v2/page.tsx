@@ -164,12 +164,12 @@ export default function EditPdfPage() {
               <>
                 <EditorToolbar onRotate={handleRotateActivePage} canRotate={!!pdfDoc} />
                 <div ref={mainContainerRef} className="flex-1 overflow-auto bg-secondary p-4 md:p-8 space-y-4">
-                  {pageInfos.map((pageInfo, index) => (
+                  {pageInfos.map((pageInfo) => (
                     <PdfPage
                       key={`${pageInfo.pageNumber}-${pageInfo.rotation}`}
                       pdfDoc={pdfDoc}
                       pageInfo={pageInfo}
-                      onVisible={() => setActivePageIndex(index)}
+                      onVisible={() => { /* The scroll handler is now responsible for this */ }}
                     />
                   ))}
                 </div>
