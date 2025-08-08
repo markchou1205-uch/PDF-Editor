@@ -50,16 +50,13 @@ function Thumbnail({
   const rotation = pageInfo.rotation;
   
   React.useEffect(() => {
-      setHasThumbnailBeenGenerated(false);
-  }, [rotation]);
-
-  React.useEffect(() => {
     let isCancelled = false;
     if (inView && !hasThumbnailBeenGenerated) {
       const generateThumbnail = async () => {
         try {
           const page = await pdfDoc.getPage(pageInfo.pageNumber);
-          const thumbnailDataUrl = await createThumbnail(page, rotation); 
+          // The rotation for thumbnail creation should always be 0, CSS handles the display rotation.
+          const thumbnailDataUrl = await createThumbnail(page, 0);
           page.cleanup();
           if (!isCancelled) {
             onPageInfoChange(pageIndex, { ...pageInfo, thumbnailDataUrl });
@@ -74,17 +71,24 @@ function Thumbnail({
     return () => {
       isCancelled = true;
     };
-  }, [inView, hasThumbnailBeenGenerated, pageInfo, pdfDoc, pageIndex, onPageInfoChange, rotation]);
+  }, [inView, hasThumbnailBeenGenerated, pageInfo, pdfDoc, pageIndex, onPageInfoChange]);
   
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   const originalWidth = pageInfo.width / (2 * dpr);
   const originalHeight = pageInfo.height / (2 * dpr);
   const aspectRatio = originalWidth / originalHeight;
 
-  const thumbContainerWidth = 112; // container padding (p-1 * 2) = 8px; 120-8=112
+  const thumbContainerWidth = 100; // was 112, with p-1 padding
   
-  const thumbWidth = aspectRatio >= 1 ? thumbContainerWidth : thumbContainerWidth * aspectRatio;
-  const thumbHeight = aspectRatio >= 1 ? thumbContainerWidth / aspectRatio : thumbContainerWidth;
+  let thumbWidth, thumbHeight;
+
+  if (aspectRatio > 1) { // Landscape
+    thumbWidth = thumbContainerWidth;
+    thumbHeight = thumbContainerWidth / aspectRatio;
+  } else { // Portrait
+    thumbHeight = thumbContainerWidth;
+    thumbWidth = thumbContainerWidth * aspectRatio;
+  }
 
   const isRotated = pageInfo.rotation % 180 !== 0;
   const containerWidth = isRotated ? thumbHeight : thumbWidth;
