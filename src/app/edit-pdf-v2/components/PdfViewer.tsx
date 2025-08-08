@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { type PDFDocumentProxy } from "pdfjs-dist";
+import { type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
 import type { PageInfo } from "../types";
 import { Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -14,12 +14,18 @@ interface PdfViewerProps {
 export function PdfViewer({ pdfDoc, pageInfo }: PdfViewerProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const [isRendering, setIsRendering] = React.useState(false);
+  const renderTaskRef = React.useRef<RenderTask | null>(null);
 
   React.useEffect(() => {
     let isCancelled = false;
 
     const renderPage = async () => {
       if (!canvasRef.current) return;
+      
+      if (renderTaskRef.current) {
+        renderTaskRef.current.cancel();
+      }
+
       setIsRendering(true);
 
       try {
@@ -45,16 +51,23 @@ export function PdfViewer({ pdfDoc, pageInfo }: PdfViewerProps) {
           canvasContext: ctx,
           viewport: viewport,
         };
+        
+        const task = page.render(renderContext);
+        renderTaskRef.current = task;
 
-        await page.render(renderContext).promise;
+        await task.promise;
 
         if (!isCancelled) {
           setIsRendering(false);
+          renderTaskRef.current = null;
         }
-      } catch (error) {
-        console.error(`Failed to render page ${pageInfo.pageNumber}`, error);
-        if (!isCancelled) {
-          setIsRendering(false);
+      } catch (error: any) {
+        // We can ignore the "cancelled" error
+        if (error?.name !== 'RenderingCancelledException') {
+            console.error(`Failed to render page ${pageInfo.pageNumber}`, error);
+            if (!isCancelled) {
+              setIsRendering(false);
+            }
         }
       }
     };
@@ -63,6 +76,10 @@ export function PdfViewer({ pdfDoc, pageInfo }: PdfViewerProps) {
 
     return () => {
       isCancelled = true;
+      if (renderTaskRef.current) {
+        renderTaskRef.current.cancel();
+        renderTaskRef.current = null;
+      }
     };
   }, [pdfDoc, pageInfo]);
 
