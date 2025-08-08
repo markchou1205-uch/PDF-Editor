@@ -83,12 +83,17 @@ function Thumbnail({
   const originalHeight = pageInfo.height / (2 * dpr);
 
   const aspectRatio = originalWidth / originalHeight;
-  const thumbContainerWidth = 140;
+  const thumbContainerWidth = 120; // Max width for a thumbnail
 
   let thumbWidth, thumbHeight;
 
-  thumbWidth = thumbContainerWidth;
-  thumbHeight = thumbWidth / aspectRatio;
+  if (aspectRatio >= 1) { // Landscape or square
+    thumbWidth = thumbContainerWidth;
+    thumbHeight = thumbWidth / aspectRatio;
+  } else { // Portrait
+    thumbHeight = thumbContainerWidth;
+    thumbWidth = thumbHeight * aspectRatio;
+  }
   
   const containerWidth = isRotated ? thumbHeight : thumbWidth;
   const containerHeight = isRotated ? thumbWidth : thumbHeight;
@@ -101,8 +106,11 @@ function Thumbnail({
       )}
     >
         <div 
-          className="relative group w-[140px] flex justify-center items-center"
-          style={{ height: `${thumbContainerWidth / Math.min(1, aspectRatio)}px`}}
+          className="relative group flex justify-center items-center"
+          style={{ 
+            width: thumbContainerWidth,
+            height: `${thumbContainerWidth / Math.min(1, aspectRatio)}px`
+          }}
         >
             <button 
                 onClick={onClick} 
@@ -169,7 +177,7 @@ export function ThumbnailSidebar({
   }, [activePageIndex]);
 
   return (
-    <aside className="hidden md:flex flex-col w-[200px] bg-slate-100 border-r border-slate-200">
+    <aside className="hidden md:flex flex-col w-[180px] bg-slate-100 border-r border-slate-200">
         <div className="p-3 border-b border-slate-200">
             <div className="flex items-center gap-2">
                  <Button variant="ghost" size="icon" className="h-8 w-8">
@@ -191,7 +199,7 @@ export function ThumbnailSidebar({
             )}
         </div>
       <ScrollArea className="flex-1">
-        <div className="pt-4 space-y-2 flex flex-col items-center">
+        <div className="p-4 space-y-2 flex flex-col items-center">
             {isPdfLoaded && pdfDoc && pageInfos.map((page, index) => (
                 <div key={`${page.pageNumber}-${page.rotation}`} ref={index === activePageIndex ? activeThumbnailRef : null}>
                 <Thumbnail
