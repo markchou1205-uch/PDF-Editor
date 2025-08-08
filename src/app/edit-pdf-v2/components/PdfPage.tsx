@@ -18,7 +18,7 @@ interface PdfPageProps {
   isDrawing: boolean;
 }
 
-export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMouseMove, onCanvasMouseUp, isDrawing }: PdfPageProps) {
+export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMouseMove, onCanvasMouseUp, isDrawing, children }: React.PropsWithChildren<PdfPageProps>) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const pageContainerRef = React.useRef<HTMLDivElement>(null);
   const [isRendering, setIsRendering] = React.useState(false);
@@ -171,7 +171,9 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMo
             className="rounded-sm" 
             style={{ width: '100%', height: '100%', pointerEvents: 'none'}} 
           />
-           <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 10, pointerEvents: 'none' }} />
+           <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
+            {children}
+           </div>
         </div>
       {(isRendering || !hasBeenRendered) && (
           <div className="absolute inset-0 bg-white/50 flex items-center justify-center">
@@ -182,4 +184,3 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMo
   );
 }
 
-    

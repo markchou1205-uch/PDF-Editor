@@ -249,10 +249,10 @@ export default function EditPdfPage() {
     if (editorMode === 'text') {
       handleAddTextBox(pageIndex, x, y);
     } else if (editorMode === 'shape' && drawingShape) {
-      console.log('DEBUG: handlePageMouseDown - Start Drawing', { pageIndex, x, y });
       isDrawingRef.current = true;
       setDrawingShape(prev => {
-        const newShape = prev ? {
+        if (!prev) return null;
+        return {
           ...prev,
           pageIndex,
           x,
@@ -260,9 +260,7 @@ export default function EditPdfPage() {
           width: 0,
           height: 0,
           points: [{ x, y }]
-        } : null;
-        console.log('DEBUG: handlePageMouseDown - Initial drawingShape state', newShape);
-        return newShape;
+        };
       });
     }
   };
@@ -272,7 +270,6 @@ export default function EditPdfPage() {
       setDrawingShape(currentShape => {
         if (!currentShape || currentShape.points.length === 0) return currentShape;
         
-        console.log('DEBUG: handlePageMouseMove - Updating shape');
         const newShape = { ...currentShape };
 
         if (newShape.type === 'freehand') {
@@ -284,7 +281,7 @@ export default function EditPdfPage() {
             maxX = Math.max(maxX, p.x);
             maxY = Math.max(maxY, p.y);
           });
-          const updatedShape = {
+          return {
             ...newShape,
             points: newPoints,
             x: minX,
@@ -292,8 +289,6 @@ export default function EditPdfPage() {
             width: maxX - minX,
             height: maxY - minY,
           };
-           console.log('DEBUG: handlePageMouseMove - freehand updated', updatedShape);
-           return updatedShape;
         }
 
         const startPoint = newShape.points[0];
@@ -307,7 +302,7 @@ export default function EditPdfPage() {
           updatedPoints = [startPoint, { x, y }];
         }
         
-        const finalUpdatedShape = {
+        return {
           ...newShape,
           x: newX,
           y: newY,
@@ -315,15 +310,12 @@ export default function EditPdfPage() {
           height: newHeight,
           points: updatedPoints,
         };
-        console.log('DEBUG: handlePageMouseMove - Shape updated', finalUpdatedShape);
-        return finalUpdatedShape;
       });
     }
   };
   
   const handlePageMouseUp = (pageIndex: number, x: number, y: number) => {
      if(editorMode === 'shape' && isDrawingRef.current && drawingShape && drawingShape.points.length > 0) {
-       console.log('DEBUG: handlePageMouseUp - End Drawing');
        
        const finalShape = {...drawingShape};
 
@@ -341,19 +333,17 @@ export default function EditPdfPage() {
        }
 
        if (finalShape.width < 5 && finalShape.height < 5 && finalShape.type !== 'freehand') {
-         console.log('DEBUG: handlePageMouseUp - Shape too small, ignoring.');
+         // Shape too small, ignore
        } else {
         const newShape: Shape = {
             ...finalShape,
             id: `shape-${Date.now()}`,
           }
-          console.log('DEBUG: handlePageMouseUp - Adding new shape', newShape);
           setShapes(prev => [...prev, newShape]);
           setActiveShapeId(newShape.id);
        }
 
        setDrawingShape(null);
-       console.log('DEBUG: handlePageMouseUp - Cleared drawingShape');
        setEditorMode('select');
      }
      isDrawingRef.current = false;
@@ -456,9 +446,6 @@ export default function EditPdfPage() {
     }
   }, [isDrawingRef.current, activePageIndex, scale, handlePageMouseMove, handlePageMouseUp]);
 
-
-  console.log('DEBUG: Render cycle', { drawingShape, shapes: shapes.length });
-
   return (
     <div className="flex h-screen w-full bg-slate-50 text-foreground overflow-hidden font-sans">
        <Toaster />
@@ -540,40 +527,53 @@ export default function EditPdfPage() {
                             onCanvasMouseUp={handlePageMouseUp}
                             isDrawing={isDrawingRef.current}
                           />
-                          {shapes.filter(s => s.pageIndex === index).map(s => (
-                              <DraggableShape
-                                key={s.id}
-                                shape={s}
-                                scale={scale}
-                                onUpdate={updateShape}
-                                onSelect={() => {
-                                  setActiveShapeId(s.id);
-                                  setActiveTextBoxId(null);
-                                  setEditorMode('select');
-                                }}
-                                onDelete={deleteShape}
-                                isActive={s.id === activeShapeId}
-                              />
-                          ))}
-                          {textBoxes.filter(tb => tb.pageIndex === index).map(tb => (
-                              <DraggableTextBox
-                                  key={tb.id}
-                                  textBox={tb}
-                                  scale={scale}
-                                  onUpdate={updateTextBox}
-                                  onSelect={() => {
-                                    setActiveTextBoxId(tb.id);
-                                    setActiveShapeId(null);
-                                    setEditorMode('select');
-                                  }}
-                                  onDelete={deleteTextBox}
-                                  isActive={tb.id === activeTextBoxId}
-                                  editorRef={tb.id === activeTextBoxId ? editorRef : undefined}
-                              />
-                          ))}
-                          {drawingShape && drawingShape.pageIndex === index && (
-                             <DraggableShape shape={drawingShape} scale={scale} onUpdate={() => {}} onSelect={() => {}} onDelete={() => {}} isActive={false} />
-                          )}
+                           <div className="absolute top-0 left-0 w-full h-full pointer-events-none">
+                                {shapes.filter(s => s.pageIndex === index).map(s => (
+                                    <DraggableShape
+                                      key={s.id}
+                                      shape={s}
+                                      scale={scale}
+                                      onUpdate={updateShape}
+                                      onSelect={() => {
+                                        setActiveShapeId(s.id);
+                                        setActiveTextBoxId(null);
+                                        setEditorMode('select');
+                                      }}
+                                      onDelete={deleteShape}
+                                      isActive={s.id === activeShapeId}
+                                    />
+                                ))}
+                                {textBoxes.filter(tb => tb.pageIndex === index).map(tb => (
+                                    <DraggableTextBox
+                                        key={tb.id}
+                                        textBox={tb}
+                                        scale={scale}
+                                        onUpdate={updateTextBox}
+                                        onSelect={() => {
+                                          setActiveTextBoxId(tb.id);
+                                          setActiveShapeId(null);
+                                          setEditorMode('select');
+                                        }}
+                                        onDelete={deleteTextBox}
+                                        isActive={tb.id === activeTextBoxId}
+                                        editorRef={tb.id === activeTextBoxId ? editorRef : undefined}
+                                    />
+                                ))}
+                                {drawingShape && drawingShape.pageIndex === index && (
+                                   <div style={{
+                                     position: 'absolute',
+                                     left: 0,
+                                     top: 0,
+                                     width: '100%',
+                                     height: '100%',
+                                     transform: `scale(${scale})`,
+                                     transformOrigin: 'top left',
+                                     pointerEvents: 'none'
+                                   }}>
+                                      <DraggableShape shape={drawingShape} scale={1} onUpdate={() => {}} onSelect={() => {}} onDelete={() => {}} isActive={false} />
+                                    </div>
+                                )}
+                           </div>
                         </div>
                       ))}
                     </div>
@@ -623,3 +623,4 @@ export default function EditPdfPage() {
     </div>
   );
 }
+
