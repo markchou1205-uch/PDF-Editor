@@ -73,9 +73,8 @@ function Thumbnail({
   }, [inView, hasThumbnailBeenGenerated, pageInfo, pdfDoc, pageIndex, onPageInfoChange]);
   
   React.useEffect(() => {
-    // This effect intentionally left blank. 
-    // It used to re-render thumbnails on rotation, causing a bug.
-    // Now, CSS rotation is sufficient and this prevents re-rendering.
+    // This effect intentionally left blank to prevent re-rendering on rotation.
+    // CSS rotation is sufficient.
   }, [rotation]);
 
 
@@ -104,7 +103,7 @@ function Thumbnail({
     <div
       ref={ref}
       className={cn(
-        "flex flex-col items-center gap-2 py-2 px-1 w-full"
+        "flex flex-col items-center gap-2 p-1 w-full"
       )}
     >
         <div 
@@ -145,12 +144,10 @@ function Thumbnail({
                     )}
                 </div>
             </button>
-            <div className="absolute bottom-2 right-2 hidden group-hover:flex gap-1">
+            <div className="absolute bottom-2 left-1/2 -translate-x-1/2 hidden group-hover:flex gap-1">
+                <Button variant="outline" size="icon" className="h-7 w-7 bg-white/80 backdrop-blur-sm hover:bg-white"><Copy className="h-4 w-4" /></Button>
                 <Button variant="outline" size="icon" className="h-7 w-7 bg-white/80 backdrop-blur-sm hover:bg-white" onClick={onRotate}><RotateCw className="h-4 w-4" /></Button>
                 <Button variant="outline" size="icon" className="h-7 w-7 bg-white/80 backdrop-blur-sm hover:bg-white"><Trash2 className="h-4 w-4" /></Button>
-            </div>
-             <div className="absolute bottom-2 left-2 hidden group-hover:flex">
-                <Button variant="outline" size="icon" className="h-7 w-7 bg-white/80 backdrop-blur-sm hover:bg-white"><Copy className="h-4 w-4" /></Button>
             </div>
       </div>
       <span className="text-sm font-medium text-slate-700">{pageInfo.pageNumber}</span>
