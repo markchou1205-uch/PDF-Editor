@@ -1,0 +1,262 @@
+
+"use client";
+
+import * as React from "react";
+import type { PDFDocumentProxy } from "pdfjs-dist";
+import * as pdfjs from "pdfjs-dist";
+
+import { useToast } from "@/hooks/use-toast";
+import { Toaster } from "@/components/ui/toaster";
+import { ThumbnailSidebar } from "./components/ThumbnailSidebar";
+import { EditorHeader } from "./components/EditorHeader";
+import { PdfPage } from "./components/PdfPage";
+import { extractPageInfos } from "./lib/pdf-loader";
+import { rotatePage as rotatePageLogic } from "./lib/page-rotator";
+import type { PageInfo } from "./types";
+import { Loader2, UploadCloud } from "lucide-react";
+import { PaginationControls } from "./components/PaginationControls";
+import { EditorToolbar } from "./components/EditorToolbar";
+import { ThumbnailGrid } from "./components/ThumbnailGrid";
+
+
+if (typeof window !== "undefined") {
+  pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
+}
+
+export default function EditPdfPage() {
+  const [pdfDoc, setPdfDoc] = React.useState<PDFDocumentProxy | null>(null);
+  const [pageInfos, setPageInfos] = React.useState<PageInfo[]>([]);
+  const [activePageIndex, setActivePageIndex] = React.useState<number>(0);
+  const [scale, setScale] = React.useState(1);
+  const [isLoading, setIsLoading] = React.useState(false);
+  const [fileName, setFileName] = React.useState<string | null>(null);
+  const [viewMode, setViewMode] = React.useState<'editor' | 'thumbnail'>('editor');
+  const { toast } = useToast();
+  const mainContainerRef = React.useRef<HTMLDivElement>(null);
+
+  const handleFileSelect = async (file: File | null) => {
+    if (!file) return;
+    if (file.type !== "application/pdf") {
+      toast({
+        variant: "destructive",
+        title: "Invalid File Type",
+        description: "Please select a PDF file.",
+      });
+      return;
+    }
+    
+    setIsLoading(true);
+    setActivePageIndex(0);
+    setPageInfos([]);
+    setScale(1);
+    setFileName(file.name);
+    if (pdfDoc) {
+      await pdfDoc.destroy();
+      setPdfDoc(null);
+    }
+
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const doc = await pdfjs.getDocument({ data: arrayBuffer, useSystemFonts: true }).promise;
+      const infos = await extractPageInfos(doc);
+
+      setPdfDoc(doc);
+      setPageInfos(infos);
+    } catch (error) {
+      console.error("Failed to load PDF:", error);
+      toast({
+        variant: "destructive",
+        title: "Error Loading PDF",
+        description: "Could not read the selected PDF file. It might be corrupted or protected.",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleRotateActivePage = () => {
+    if (!pdfDoc) return;
+    setPageInfos(pages => rotatePageLogic(pages, activePageIndex, 90));
+  };
+  
+  const handleRotatePage = (index: number) => {
+      if(!pdfDoc) return;
+      setPageInfos(pages => rotatePageLogic(pages, index, 90));
+  }
+
+  const handleThumbnailClick = (index: number) => {
+    setActivePageIndex(index);
+    if (viewMode === 'thumbnail') {
+        setViewMode('editor');
+        // Ensure the editor scrolls to the selected page after switching
+        setTimeout(() => {
+            scrollToPage(index);
+        }, 0)
+    } else {
+        scrollToPage(index);
+    }
+  };
+  
+  const scrollToPage = (index: number) => {
+     const pageElement = document.getElementById(`page-${index + 1}`);
+    if (pageElement && mainContainerRef.current) {
+        const containerTop = mainContainerRef.current.offsetTop;
+        const offset = 20;
+        
+        mainContainerRef.current.scrollTo({
+            top: pageElement.offsetTop - containerTop - offset,
+            behavior: 'smooth'
+        });
+    }
+  }
+
+
+  const handlePageInfoChange = (index: number, pageInfo: PageInfo) => {
+    setPageInfos(prev => {
+        const newPageInfos = [...prev];
+        newPageInfos[index] = pageInfo;
+        return newPageInfos;
+    })
+  }
+
+  // Effect to handle scroll-based active page detection
+  React.useEffect(() => {
+    const container = mainContainerRef.current;
+    if (!container || pageInfos.length === 0 || viewMode !== 'editor') return;
+
+    let timeoutId: NodeJS.Timeout;
+
+    const handleScroll = () => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => {
+        const containerRect = container.getBoundingClientRect();
+        const containerTop = containerRect.top;
+
+        let mostVisiblePageIndex = -1;
+        let maxVisibility = -1;
+
+        pageInfos.forEach((_, index) => {
+          const pageElement = document.getElementById(`page-${index + 1}`);
+          if (pageElement) {
+            const pageRect = pageElement.getBoundingClientRect();
+            
+            const visibleTop = Math.max(pageRect.top, containerTop);
+            const visibleBottom = Math.min(pageRect.bottom, containerRect.bottom);
+            const visibleHeight = Math.max(0, visibleBottom - visibleTop);
+            const visibility = visibleHeight / pageRect.height;
+            
+            if (visibility > maxVisibility) {
+              maxVisibility = visibility;
+              mostVisiblePageIndex = index;
+            }
+          }
+        });
+        
+        if (mostVisiblePageIndex !== -1 && activePageIndex !== mostVisiblePageIndex) {
+           setActivePageIndex(mostVisiblePageIndex);
+        }
+      }, 100); 
+    };
+
+    container.addEventListener('scroll', handleScroll);
+    // Initial check
+    handleScroll();
+
+    return () => {
+      clearTimeout(timeoutId);
+      container.removeEventListener('scroll', handleScroll);
+    };
+  }, [pageInfos, activePageIndex, viewMode]);
+
+
+  return (
+    <div className="flex h-screen w-full bg-slate-50 text-foreground overflow-hidden font-sans">
+       <Toaster />
+      <div className="flex flex-1 flex-col overflow-hidden">
+        <EditorHeader 
+            onFileSelect={handleFileSelect} 
+            fileName={fileName}
+            isPdfLoaded={!!pdfDoc}
+        />
+        <main className="flex-1 flex overflow-hidden">
+          {viewMode === 'editor' && (
+            <ThumbnailSidebar
+              pdfDoc={pdfDoc}
+              pageInfos={pageInfos}
+              activePageIndex={activePageIndex}
+              onThumbnailClick={handleThumbnailClick}
+              onPageInfoChange={handlePageInfoChange}
+              onRotatePage={handleRotatePage}
+              isPdfLoaded={!!pdfDoc}
+            />
+          )}
+          <div className="flex-1 flex flex-col relative">
+            {pdfDoc ? (
+              <>
+                <EditorToolbar 
+                    onRotate={handleRotateActivePage} 
+                    canRotate={!!pdfDoc}
+                    viewMode={viewMode}
+                    onViewModeChange={setViewMode}
+                />
+                {viewMode === 'editor' ? (
+                  <>
+                  <div ref={mainContainerRef} className="flex-1 overflow-auto bg-secondary p-4 md:p-8">
+                    <div className="flex flex-col items-center">
+                      {pageInfos.map((pageInfo, index) => (
+                        <div
+                          key={`${pageInfo.pageNumber}-${pageInfo.rotation}`}
+                          className="mb-4"
+                        >
+                          <PdfPage
+                            pdfDoc={pdfDoc}
+                            pageInfo={pageInfo}
+                            scale={scale}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                   <PaginationControls
+                      currentPage={activePageIndex + 1}
+                      totalPages={pageInfos.length}
+                      onPageChange={(page) => handleThumbnailClick(page - 1)}
+                      scale={scale}
+                      onScaleChange={setScale}
+                   />
+                </>
+                ) : (
+                    <ThumbnailGrid
+                        pdfDoc={pdfDoc}
+                        pageInfos={pageInfos}
+                        onThumbnailClick={handleThumbnailClick}
+                        onPageInfoChange={handlePageInfoChange}
+                        onRotatePage={handleRotatePage}
+                    />
+                )}
+              </>
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-secondary">
+                {isLoading ? (
+                  <>
+                    <Loader2 className="h-12 w-12 animate-spin text-blue-600 mb-4" />
+                    <h2 className="text-2xl font-bold tracking-tight">Loading PDF...</h2>
+                    <p className="text-muted-foreground">Please wait while we process your document.</p>
+                  </>
+                ) : (
+                  <>
+                    <UploadCloud className="h-16 w-16 text-muted-foreground mb-4" />
+                    <h2 className="text-2xl font-bold tracking-tight">Upload your PDF</h2>
+                    <p className="text-muted-foreground max-w-sm mx-auto mt-2">
+                      Click the 'Upload' button to get started. Open, view, and rotate your documents with ease.
+                    </p>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
