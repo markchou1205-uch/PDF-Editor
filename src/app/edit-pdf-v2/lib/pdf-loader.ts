@@ -3,14 +3,14 @@
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/types/src/display/api';
 import type { PageInfo } from '../types';
 
-export async function createThumbnail(page: PDFPageProxy): Promise<string> {
+export async function createThumbnail(page: PDFPageProxy, rotation: number = 0): Promise<string> {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     throw new Error('Could not get 2D context for thumbnail canvas');
   }
 
-  const viewport = page.getViewport({ scale: 0.2 }); // Low scale for performance
+  const viewport = page.getViewport({ scale: 0.2, rotation }); // Low scale for performance
   const outputScale = window.devicePixelRatio || 1;
 
   canvas.width = Math.floor(viewport.width * outputScale);
@@ -37,7 +37,8 @@ export async function extractPageInfos(pdfDoc: PDFDocumentProxy): Promise<PageIn
   for (let i = 1; i <= numPages; i++) {
     // We get the page to extract metadata, but don't render the thumbnail yet.
     const page = await pdfDoc.getPage(i);
-    const viewport = page.getViewport({ scale: 1.0 });
+    // Use scale of 2 for better quality info, matching the viewer's render scale
+    const viewport = page.getViewport({ scale: 2 * (window.devicePixelRatio || 1) });
 
     pagesInfo.push({
       pageNumber: i,

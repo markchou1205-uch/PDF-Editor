@@ -44,7 +44,8 @@ function Thumbnail({
       const generateThumbnail = async () => {
         try {
           const page = await pdfDoc.getPage(pageInfo.pageNumber);
-          const thumbnailDataUrl = await createThumbnail(page);
+          // Always generate thumbnail in default orientation
+          const thumbnailDataUrl = await createThumbnail(page, 0); 
           page.cleanup();
           if (!isCancelled) {
             onPageInfoChange(pageIndex, { ...pageInfo, thumbnailDataUrl });
@@ -60,6 +61,8 @@ function Thumbnail({
     };
   }, [inView, pageInfo, pdfDoc, pageIndex, onPageInfoChange]);
 
+  const isRotated = pageInfo.rotation % 180 !== 0;
+
   return (
     <button
       ref={ref}
@@ -71,14 +74,23 @@ function Thumbnail({
           : "border-transparent hover:border-primary/50 hover:bg-primary/5"
       )}
     >
-      <div className="w-full aspect-[7/10] bg-white rounded-md shadow-md overflow-hidden flex items-center justify-center">
+      <div 
+        className="w-full bg-white rounded-md shadow-md overflow-hidden flex items-center justify-center transition-all duration-300"
+        style={{
+            // The container swaps aspect ratio, but the image inside rotates
+            aspectRatio: isRotated ? '10/7' : '7/10',
+        }}
+        >
         {pageInfo.thumbnailDataUrl ? (
           <Image
             src={pageInfo.thumbnailDataUrl}
             alt={`Thumbnail of page ${pageInfo.pageNumber}`}
             width={150}
             height={212}
-            className="object-contain w-full h-full"
+            className="object-contain w-full h-full transition-transform duration-300 ease-in-out"
+            style={{
+                transform: `rotate(${pageInfo.rotation}deg)`
+            }}
           />
         ) : (
           <Skeleton className="w-full h-full" />
