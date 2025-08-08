@@ -85,15 +85,14 @@ export default function EditPdfPage() {
 
   const handleThumbnailClick = (index: number) => {
     setActivePageIndex(index);
-    const pageElement = document.getElementById(`page-wrapper-${index + 1}`);
+    const pageElement = document.getElementById(`page-${index + 1}`);
     if (pageElement && mainContainerRef.current) {
         const containerTop = mainContainerRef.current.offsetTop;
-        // Use requestAnimationFrame to ensure the scroll happens after the DOM update.
-        requestAnimationFrame(() => {
-            mainContainerRef.current?.scrollTo({
-                top: pageElement.offsetTop - containerTop - 20, // Adjust for sticky header/padding
-                behavior: 'smooth'
-            });
+        const offset = 20;
+        
+        mainContainerRef.current.scrollTo({
+            top: pageElement.offsetTop - containerTop - offset,
+            behavior: 'smooth'
         });
     }
   };
@@ -109,38 +108,49 @@ export default function EditPdfPage() {
   // Effect to handle scroll-based active page detection
   React.useEffect(() => {
     const container = mainContainerRef.current;
-    if (!container) return;
+    if (!container || pageInfos.length === 0) return;
+
+    let timeoutId: NodeJS.Timeout;
 
     const handleScroll = () => {
-        const containerTop = container.offsetTop + 60; // Toolbar height
-        let mostVisiblePageIndex = 0;
-        let maxVisibility = 0;
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => {
+        const containerRect = container.getBoundingClientRect();
+        const containerTop = containerRect.top;
+
+        let mostVisiblePageIndex = -1;
+        let maxVisibility = -1;
 
         pageInfos.forEach((_, index) => {
-            const pageElement = document.getElementById(`page-wrapper-${index + 1}`);
-            if (pageElement) {
-                const rect = pageElement.getBoundingClientRect();
-                const visibleHeight = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, containerTop));
-                const visibility = visibleHeight / rect.height;
-
-                if (visibility > maxVisibility) {
-                    maxVisibility = visibility;
-                    mostVisiblePageIndex = index;
-                }
+          const pageElement = document.getElementById(`page-${index + 1}`);
+          if (pageElement) {
+            const pageRect = pageElement.getBoundingClientRect();
+            
+            const visibleTop = Math.max(pageRect.top, containerTop);
+            const visibleBottom = Math.min(pageRect.bottom, containerRect.bottom);
+            const visibleHeight = Math.max(0, visibleBottom - visibleTop);
+            const visibility = visibleHeight / pageRect.height;
+            
+            if (visibility > maxVisibility) {
+              maxVisibility = visibility;
+              mostVisiblePageIndex = index;
             }
+          }
         });
         
-        if (activePageIndex !== mostVisiblePageIndex) {
+        if (mostVisiblePageIndex !== -1 && activePageIndex !== mostVisiblePageIndex) {
            setActivePageIndex(mostVisiblePageIndex);
         }
+      }, 100); 
     };
 
-    container.addEventListener('scroll', handleScroll, { passive: true });
+    container.addEventListener('scroll', handleScroll);
     // Initial check
     handleScroll();
 
     return () => {
-        container.removeEventListener('scroll', handleScroll);
+      clearTimeout(timeoutId);
+      container.removeEventListener('scroll', handleScroll);
     };
   }, [pageInfos, activePageIndex]);
 
@@ -170,14 +180,12 @@ export default function EditPdfPage() {
                     {pageInfos.map((pageInfo, index) => (
                       <div
                         key={`${pageInfo.pageNumber}-${pageInfo.rotation}`}
-                        id={`page-wrapper-${pageInfo.pageNumber}`}
                         className="mb-4"
                       >
                         <PdfPage
                           pdfDoc={pdfDoc}
                           pageInfo={pageInfo}
                           scale={scale}
-                          onVisible={() => { /* The scroll handler is now responsible for this */ }}
                         />
                       </div>
                     ))}

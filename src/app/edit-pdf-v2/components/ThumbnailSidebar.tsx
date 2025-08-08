@@ -46,7 +46,7 @@ function Thumbnail({
   });
 
   const [hasThumbnailBeenGenerated, setHasThumbnailBeenGenerated] = React.useState(!!pageInfo.thumbnailDataUrl);
-
+  const rotation = pageInfo.rotation;
 
   React.useEffect(() => {
     let isCancelled = false;
@@ -54,10 +54,10 @@ function Thumbnail({
       const generateThumbnail = async () => {
         try {
           const page = await pdfDoc.getPage(pageInfo.pageNumber);
-          const thumbnailDataUrl = await createThumbnail(page, pageInfo.rotation);
+          const thumbnailDataUrl = await createThumbnail(page, rotation);
           page.cleanup();
           if (!isCancelled) {
-            onPageInfoChange(pageIndex, { ...pageInfo, thumbnailDataUrl });
+            onPageInfoChange(pageIndex, { ...pageInfo, thumbnailDataUrl, rotation });
             setHasThumbnailBeenGenerated(true);
           }
         } catch (error) {
@@ -69,14 +69,15 @@ function Thumbnail({
     return () => {
       isCancelled = true;
     };
-  }, [inView, hasThumbnailBeenGenerated, pageInfo, pdfDoc, pageIndex, onPageInfoChange]);
+  }, [inView, hasThumbnailBeenGenerated, pageInfo, pdfDoc, pageIndex, onPageInfoChange, rotation]);
   
   // Reset generation state if rotation changes
   React.useEffect(() => {
       setHasThumbnailBeenGenerated(false);
-  }, [pageInfo.rotation]);
+  }, [rotation]);
 
-  const isRotated = pageInfo.rotation % 180 !== 0;
+  const isRotated = rotation % 180 !== 0;
+  const aspectRatio = isRotated ? `${pageInfo.height}/${pageInfo.width}` : `${pageInfo.width}/${pageInfo.height}`;
 
   return (
     <div
@@ -90,26 +91,30 @@ function Thumbnail({
              isActive ? "border-blue-600" : "border-transparent"
              )}>
                 <div 
-                    className="transition-transform duration-300 ease-in-out"
+                    className="transition-transform duration-300 ease-in-out relative"
                     style={{
-                        transform: `rotate(${pageInfo.rotation}deg)`,
-                        transformOrigin: 'center center',
                         width: '100%',
-                        height: '100%',
-                        aspectRatio: isRotated ? '10/7' : '7/10',
+                        paddingTop: isRotated ? '71.42%' : '140%', /* 1/1.4 and 1.4/1 aspect ratio */
                     }}
                 >
-                    {pageInfo.thumbnailDataUrl ? (
-                    <Image
-                        src={pageInfo.thumbnailDataUrl}
-                        alt={`Thumbnail of page ${pageInfo.pageNumber}`}
-                        width={isRotated ? 198 : 140}
-                        height={isRotated ? 140 : 198}
-                        className="object-contain"
-                    />
-                    ) : (
-                    <Skeleton className="w-full h-full" style={{aspectRatio: '7/10'}} />
-                    )}
+                    <div
+                        className="absolute inset-0"
+                        style={{
+                            transform: `rotate(${rotation}deg)`,
+                            transformOrigin: 'center center',
+                        }}
+                    >
+                        {pageInfo.thumbnailDataUrl ? (
+                        <Image
+                            src={pageInfo.thumbnailDataUrl}
+                            alt={`Thumbnail of page ${pageInfo.pageNumber}`}
+                            layout="fill"
+                            objectFit="contain"
+                        />
+                        ) : (
+                        <Skeleton className="w-full h-full" />
+                        )}
+                    </div>
                 </div>
             </button>
             <div className="absolute bottom-2 right-2 hidden group-hover:flex gap-1">
