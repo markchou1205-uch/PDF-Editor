@@ -18,7 +18,6 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onVisible }: PdfPageProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const [isRendering, setIsRendering] = React.useState(false);
   const renderTaskRef = React.useRef<RenderTask | null>(null);
-  const pageRef = React.useRef<PDFPageProxy | null>(null);
   const { ref: inViewRef, inView } = useInView({
     threshold: 0.1,
   });
@@ -32,30 +31,24 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onVisible }: PdfPageProps) {
   }, [inView, onVisible]);
 
   React.useEffect(() => {
+    let isCancelled = false;
     if (!inView || hasBeenRendered) return;
 
-    let isCancelled = false;
-    let renderTask: RenderTask | null = null;
-    let pageProxy: PDFPageProxy | null = null;
-
     const renderPage = async () => {
-      if (!canvasRef.current) return;
-      
       setIsRendering(true);
-
+      let pageProxy: PDFPageProxy | null = null;
       try {
         pageProxy = await pdfDoc.getPage(pageInfo.pageNumber);
         if (isCancelled) return;
-        
+
         const canvas = canvasRef.current;
         if (!canvas) return;
-
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
-
-        const dpr = window.devicePixelRatio || 1;
-        const renderScale = 2;
-        const viewport = pageProxy.getViewport({ scale: renderScale * dpr, rotation: 0 }); 
+        
+        // Use a fixed high-res scale for rendering the canvas bitmap
+        const renderScale = 2 * (window.devicePixelRatio || 1);
+        const viewport = pageProxy.getViewport({ scale: renderScale, rotation: 0 }); 
         
         canvas.height = viewport.height;
         canvas.width = viewport.width;
@@ -69,7 +62,7 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onVisible }: PdfPageProps) {
             await renderTaskRef.current.cancel();
         }
         
-        renderTask = pageProxy.render(renderContext);
+        const renderTask = pageProxy.render(renderContext);
         renderTaskRef.current = renderTask;
 
         await renderTask.promise;
@@ -79,12 +72,16 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onVisible }: PdfPageProps) {
           setHasBeenRendered(true);
         }
       } catch (error: any) {
-        if (error?.name !== 'RenderingCancelledException') {
+        if (error.name !== 'RenderingCancelledException') {
             console.error(`Failed to render page ${pageInfo.pageNumber}`, error);
         }
         if (!isCancelled) {
             setIsRendering(false);
         }
+      } finally {
+          if (pageProxy) {
+              pageProxy.cleanup();
+          }
       }
     };
 
@@ -92,25 +89,23 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onVisible }: PdfPageProps) {
 
     return () => {
       isCancelled = true;
-      if (renderTask) {
-        renderTask.cancel();
-      }
-      renderTaskRef.current = null;
-      if (pageProxy) {
-        pageProxy.cleanup();
+      if (renderTaskRef.current) {
+        renderTaskRef.current.cancel();
+        renderTaskRef.current = null;
       }
     };
   }, [inView, hasBeenRendered, pdfDoc, pageInfo.pageNumber]);
 
   React.useEffect(() => {
     setHasBeenRendered(false);
-  }, [pageInfo.rotation]);
+  }, [pageInfo.rotation, scale]);
 
   const isRotated = pageInfo.rotation % 180 !== 0;
   
+  // Base dimensions are from a high-res viewport, scale them down for CSS pixels
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  const displayWidth = pageInfo.width / dpr;
-  const displayHeight = pageInfo.height / dpr;
+  const displayWidth = pageInfo.width / (2 * dpr);
+  const displayHeight = pageInfo.height / (2 * dpr);
 
   const containerWidth = isRotated ? displayHeight : displayWidth;
   const containerHeight = isRotated ? displayWidth : displayHeight;
@@ -121,21 +116,37 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onVisible }: PdfPageProps) {
       id={`page-${pageInfo.pageNumber}`}
       className="relative bg-white shadow-lg"
       style={{
-        width: containerWidth,
-        height: containerHeight,
-        transform: `scale(${scale})`,
-        transformOrigin: 'center center',
+        width: `${containerWidth * scale}px`,
+        height: `${containerHeight * scale}px`,
       }}
     >
-      <div className="absolute top-0 left-0" style={{
-          width: displayWidth,
-          height: displayHeight,
-          transform: `rotate(${pageInfo.rotation}deg)`,
+      <div
+        className="absolute top-0 left-0"
+        style={{
+          width: `${containerWidth}px`,
+          height: `${containerHeight}px`,
+          transform: `scale(${scale}) rotate(${pageInfo.rotation}deg)`,
           transformOrigin: 'center center',
-          top: (containerHeight - displayHeight) / 2,
-          left: (containerWidth - displayWidth) / 2
-      }}>
-          <canvas ref={canvasRef} className="rounded-sm absolute top-0 left-0" style={{ width: '100%', height: '100%' }} />
+          top: (containerHeight * scale - containerHeight) / 2,
+          left: (containerWidth * scale - containerWidth) / 2,
+        }}
+      >
+        <div style={{
+           width: `${containerWidth}px`,
+           height: `${containerHeight}px`,
+           position: 'relative',
+        }}>
+            <div style={{
+                width: displayWidth,
+                height: displayHeight,
+                position: 'absolute',
+                top: '50%',
+                left: '50%',
+                transform: `translate(-50%, -50%)`
+            }}>
+                 <canvas ref={canvasRef} className="rounded-sm" style={{ width: '100%', height: '100%' }} />
+            </div>
+        </div>
       </div>
       {(isRendering || !hasBeenRendered) && (
           <div className="absolute inset-0 bg-white/50 flex items-center justify-center">
