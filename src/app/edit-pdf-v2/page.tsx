@@ -16,6 +16,7 @@ import type { PageInfo } from "./types";
 import { Loader2, UploadCloud } from "lucide-react";
 import { PaginationControls } from "./components/PaginationControls";
 import { EditorToolbar } from "./components/EditorToolbar";
+import { ThumbnailGrid } from "./components/ThumbnailGrid";
 
 
 if (typeof window !== "undefined") {
@@ -29,6 +30,7 @@ export default function EditPdfPage() {
   const [scale, setScale] = React.useState(1);
   const [isLoading, setIsLoading] = React.useState(false);
   const [fileName, setFileName] = React.useState<string | null>(null);
+  const [viewMode, setViewMode] = React.useState<'editor' | 'thumbnail'>('editor');
   const { toast } = useToast();
   const mainContainerRef = React.useRef<HTMLDivElement>(null);
 
@@ -84,7 +86,19 @@ export default function EditPdfPage() {
 
   const handleThumbnailClick = (index: number) => {
     setActivePageIndex(index);
-    const pageElement = document.getElementById(`page-${index + 1}`);
+    if (viewMode === 'thumbnail') {
+        setViewMode('editor');
+        // Ensure the editor scrolls to the selected page after switching
+        setTimeout(() => {
+            scrollToPage(index);
+        }, 0)
+    } else {
+        scrollToPage(index);
+    }
+  };
+  
+  const scrollToPage = (index: number) => {
+     const pageElement = document.getElementById(`page-${index + 1}`);
     if (pageElement && mainContainerRef.current) {
         const containerTop = mainContainerRef.current.offsetTop;
         const offset = 20;
@@ -94,7 +108,8 @@ export default function EditPdfPage() {
             behavior: 'smooth'
         });
     }
-  };
+  }
+
 
   const handlePageInfoChange = (index: number, pageInfo: PageInfo) => {
     setPageInfos(prev => {
@@ -107,7 +122,7 @@ export default function EditPdfPage() {
   // Effect to handle scroll-based active page detection
   React.useEffect(() => {
     const container = mainContainerRef.current;
-    if (!container || pageInfos.length === 0) return;
+    if (!container || pageInfos.length === 0 || viewMode !== 'editor') return;
 
     let timeoutId: NodeJS.Timeout;
 
@@ -151,7 +166,7 @@ export default function EditPdfPage() {
       clearTimeout(timeoutId);
       container.removeEventListener('scroll', handleScroll);
     };
-  }, [pageInfos, activePageIndex]);
+  }, [pageInfos, activePageIndex, viewMode]);
 
 
   return (
@@ -164,6 +179,7 @@ export default function EditPdfPage() {
             isPdfLoaded={!!pdfDoc}
         />
         <main className="flex-1 flex overflow-hidden">
+          {viewMode === 'editor' && (
             <ThumbnailSidebar
               pdfDoc={pdfDoc}
               pageInfos={pageInfos}
@@ -173,33 +189,51 @@ export default function EditPdfPage() {
               onRotatePage={handleRotatePage}
               isPdfLoaded={!!pdfDoc}
             />
+          )}
           <div className="flex-1 flex flex-col relative">
             {pdfDoc ? (
               <>
-                <EditorToolbar onRotate={handleRotateActivePage} canRotate={!!pdfDoc} />
-                <div ref={mainContainerRef} className="flex-1 overflow-auto bg-secondary p-4 md:p-8">
-                  <div className="flex flex-col items-center">
-                    {pageInfos.map((pageInfo, index) => (
-                      <div
-                        key={`${pageInfo.pageNumber}-${pageInfo.rotation}`}
-                        className="mb-4"
-                      >
-                        <PdfPage
-                          pdfDoc={pdfDoc}
-                          pageInfo={pageInfo}
-                          scale={scale}
-                        />
-                      </div>
-                    ))}
+                <EditorToolbar 
+                    onRotate={handleRotateActivePage} 
+                    canRotate={!!pdfDoc}
+                    viewMode={viewMode}
+                    onViewModeChange={setViewMode}
+                />
+                {viewMode === 'editor' ? (
+                  <>
+                  <div ref={mainContainerRef} className="flex-1 overflow-auto bg-secondary p-4 md:p-8">
+                    <div className="flex flex-col items-center">
+                      {pageInfos.map((pageInfo, index) => (
+                        <div
+                          key={`${pageInfo.pageNumber}-${pageInfo.rotation}`}
+                          className="mb-4"
+                        >
+                          <PdfPage
+                            pdfDoc={pdfDoc}
+                            pageInfo={pageInfo}
+                            scale={scale}
+                          />
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
-                 <PaginationControls
-                    currentPage={activePageIndex + 1}
-                    totalPages={pageInfos.length}
-                    onPageChange={(page) => handleThumbnailClick(page - 1)}
-                    scale={scale}
-                    onScaleChange={setScale}
-                 />
+                   <PaginationControls
+                      currentPage={activePageIndex + 1}
+                      totalPages={pageInfos.length}
+                      onPageChange={(page) => handleThumbnailClick(page - 1)}
+                      scale={scale}
+                      onScaleChange={setScale}
+                   />
+                </>
+                ) : (
+                    <ThumbnailGrid
+                        pdfDoc={pdfDoc}
+                        pageInfos={pageInfos}
+                        onThumbnailClick={handleThumbnailClick}
+                        onPageInfoChange={handlePageInfoChange}
+                        onRotatePage={handleRotatePage}
+                    />
+                )}
               </>
             ) : (
               <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-secondary">
@@ -226,3 +260,4 @@ export default function EditPdfPage() {
     </div>
   );
 }
+

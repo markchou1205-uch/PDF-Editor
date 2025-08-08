@@ -71,11 +71,6 @@ function Thumbnail({
       isCancelled = true;
     };
   }, [inView, hasThumbnailBeenGenerated, pageInfo, pdfDoc, pageIndex, onPageInfoChange]);
-  
-  React.useEffect(() => {
-    // This effect intentionally left blank to prevent re-rendering on rotation.
-    // CSS rotation is sufficient.
-  }, [rotation]);
 
 
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
