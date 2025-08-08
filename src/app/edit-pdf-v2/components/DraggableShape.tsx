@@ -16,8 +16,8 @@ interface DraggableShapeProps {
 }
 
 function getShapePath(shape: Shape): string {
-    const { type, width, height } = shape;
-    if (!width || !height) return "";
+    const { type, width, height, points } = shape;
+    if (type !== 'line' && type !== 'arrow' && (!width || !height)) return "";
 
     switch (type) {
         case 'rectangle':
@@ -26,24 +26,35 @@ function getShapePath(shape: Shape): string {
             return `M ${width / 2} 0 A ${width / 2} ${height / 2} 0 1 0 ${width / 2} ${height} A ${width / 2} ${height / 2} 0 1 0 ${width / 2} 0 Z`;
         case 'triangle':
             return `M ${width / 2} 0 L ${width} ${height} L 0 ${height} Z`;
-        case 'line':
-            if (shape.points.length < 2) return "";
-            const start = shape.points[0];
-            const end = shape.points[1];
+        case 'line': {
+            if (points.length < 2) return "";
+            const start = points[0];
+            const end = points[1];
+             // The path is drawn relative to the shape's top-left corner (x,y)
             return `M ${start.x - shape.x} ${start.y - shape.y} L ${end.x - shape.x} ${end.y - shape.y}`;
-         case 'arrow':
-            if (shape.points.length < 2) return "";
-            const arrowStart = shape.points[0];
-            const arrowEnd = shape.points[1];
-            const dx = arrowEnd.x - arrowStart.x;
-            const dy = arrowEnd.y - arrowStart.y;
+        }
+         case 'arrow': {
+            if (points.length < 2) return "";
+            const arrowStart = points[0];
+            const arrowEnd = points[1];
+            
+            const relativeStartX = arrowStart.x - shape.x;
+            const relativeStartY = arrowStart.y - shape.y;
+            const relativeEndX = arrowEnd.x - shape.x;
+            const relativeEndY = arrowEnd.y - shape.y;
+
+            const dx = relativeEndX - relativeStartX;
+            const dy = relativeEndY - relativeStartY;
             const angle = Math.atan2(dy, dx);
             const headlen = 10;
-            const p1x = arrowEnd.x - headlen * Math.cos(angle - Math.PI / 6);
-            const p1y = arrowEnd.y - headlen * Math.sin(angle - Math.PI / 6);
-            const p2x = arrowEnd.x - headlen * Math.cos(angle + Math.PI / 6);
-            const p2y = arrowEnd.y - headlen * Math.sin(angle + Math.PI / 6);
-            return `M ${arrowStart.x - shape.x} ${arrowStart.y - shape.y} L ${arrowEnd.x - shape.x} ${arrowEnd.y - shape.y} M ${arrowEnd.x - shape.x} ${arrowEnd.y - shape.y} L ${p1x - shape.x} ${p1y - shape.y} M ${arrowEnd.x - shape.x} ${arrowEnd.y - shape.y} L ${p2x - shape.x} ${p2y - shape.y}`;
+
+            const p1x = relativeEndX - headlen * Math.cos(angle - Math.PI / 6);
+            const p1y = relativeEndY - headlen * Math.sin(angle - Math.PI / 6);
+            const p2x = relativeEndX - headlen * Math.cos(angle + Math.PI / 6);
+            const p2y = relativeEndY - headlen * Math.sin(angle + Math.PI / 6);
+            
+            return `M ${relativeStartX} ${relativeStartY} L ${relativeEndX} ${relativeEndY} M ${relativeEndX} ${relativeEndY} L ${p1x} ${p1y} M ${relativeEndX} ${relativeEndY} L ${p2x} ${p2y}`;
+        }
         default:
             return "";
     }
@@ -58,7 +69,7 @@ export function DraggableShape({
   onDelete,
   isActive,
 }: DraggableShapeProps) {
-  const { id, x, y, width, height, stroke, fill, strokeWidth } = shape;
+  const { id, x, y, width, height, stroke, fill, strokeWidth, points, type } = shape;
   const [isDragging, setIsDragging] = React.useState(false);
   const [isResizing, setIsResizing] = React.useState<string | null>(null);
   const ref = React.useRef<HTMLDivElement>(null);
@@ -66,12 +77,13 @@ export function DraggableShape({
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     onSelect();
     const target = e.target as HTMLElement;
+    // Check for resize handle, otherwise it's a drag operation
     if (target.dataset.resize) {
       setIsResizing(target.dataset.resize);
     } else {
        setIsDragging(true);
     }
-     e.stopPropagation();
+     e.stopPropagation(); // Prevent container click from deselecting
   };
   
   const handleDeleteClick = (e: React.MouseEvent) => {
@@ -82,32 +94,93 @@ export function DraggableShape({
   const handleMouseMove = React.useCallback(
     (e: MouseEvent) => {
       if (isDragging) {
-        onUpdate(id, {
-          x: x + e.movementX / scale,
-          y: y + e.movementY / scale,
-        });
-      }
-      if (isResizing) {
+        const newX = x + e.movementX / scale;
+        const newY = y + e.movementY / scale;
+        
+        let updateProps: Partial<Shape> = { x: newX, y: newY };
+
+        if(type === 'line' || type === 'arrow'){
+            const dx = e.movementX / scale;
+            const dy = e.movementY / scale;
+            updateProps.points = points.map(p => ({ x: p.x + dx, y: p.y + dy }));
+        }
+        onUpdate(id, updateProps);
+
+      } else if (isResizing) {
         let newWidth = width;
         let newHeight = height;
         let newX = x;
         let newY = y;
+        let newPoints = [...points];
 
-        if (isResizing.includes("r")) newWidth += e.movementX / scale;
+        const dx = e.movementX / scale;
+        const dy = e.movementY / scale;
+        
+        const startPoint = { ...points[0] };
+        const endPoint = points.length > 1 ? { ...points[1] } : startPoint;
+        
+        // Handle resizing based on the handle being dragged
+        if (isResizing.includes("r")) {
+          newWidth += dx;
+          if (type === 'line' || type === 'arrow') {
+            endPoint.x += dx;
+          }
+        }
         if (isResizing.includes("l")) {
-          newWidth -= e.movementX / scale;
-          newX += e.movementX / scale;
+          newWidth -= dx;
+          newX += dx;
+           if (type === 'line' || type === 'arrow') {
+            startPoint.x += dx;
+          }
         }
-        if (isResizing.includes("b")) newHeight += e.movementY / scale;
+        if (isResizing.includes("b")) {
+          newHeight += dy;
+           if (type === 'line' || type === 'arrow') {
+            endPoint.y += dy;
+          }
+        }
         if (isResizing.includes("t")) {
-          newHeight -= e.movementY / scale;
-          newY += e.movementY / scale;
+          newHeight -= dy;
+          newY += dy;
+          if (type === 'line' || type === 'arrow') {
+            startPoint.y += dy;
+          }
+        }
+        
+        // Ensure dimensions are positive
+        if(newWidth < 0) {
+            newWidth = Math.abs(newWidth);
+            newX -= newWidth;
+        }
+         if(newHeight < 0) {
+            newHeight = Math.abs(newHeight);
+            newY -= newHeight;
         }
 
-        onUpdate(id, { width: Math.max(newWidth, 1), height: Math.max(newHeight, 1), x: newX, y: newY });
+        let updatePayload: Partial<Shape> = {
+            width: Math.max(newWidth, 1),
+            height: Math.max(newHeight, 1),
+            x: newX,
+            y: newY,
+        };
+
+        if(type === 'line' || type === 'arrow') {
+            const finalPoints = [
+              { x: Math.min(startPoint.x, endPoint.x), y: Math.min(startPoint.y, endPoint.y) },
+              { x: Math.max(startPoint.x, endPoint.x), y: Math.max(startPoint.y, endPoint.y) }
+            ];
+
+            updatePayload.points = [startPoint, endPoint];
+            updatePayload.x = Math.min(startPoint.x, endPoint.x);
+            updatePayload.y = Math.min(startPoint.y, endPoint.y);
+            updatePayload.width = Math.abs(endPoint.x - startPoint.x);
+            updatePayload.height = Math.abs(endPoint.y - startPoint.y);
+        }
+
+        onUpdate(id, updatePayload);
       }
     },
-    [isDragging, isResizing, x, y, width, height, scale, id, onUpdate]
+    [isDragging, isResizing, x, y, width, height, scale, id, onUpdate, points, type]
   );
 
   const handleMouseUp = React.useCallback(() => {
@@ -150,20 +223,21 @@ export function DraggableShape({
         transformOrigin: "top left",
         cursor: isDragging ? 'grabbing' : 'grab',
       }}
-      className={cn(isActive && "border-2 border-blue-500 border-dashed")}
+      className={cn(isActive && "border-2 border-blue-500 border-dashed", "transition-transform")}
       onMouseDown={handleMouseDown}
     >
       <svg
         width="100%"
         height="100%"
         viewBox={`0 0 ${width} ${height}`}
-        style={{ overflow: 'visible' }}
+        style={{ overflow: 'visible', pointerEvents: 'none' }}
       >
         <path
           d={path}
           stroke={stroke}
           fill={fill}
           strokeWidth={strokeWidth}
+          style={{pointerEvents: 'auto'}}
         />
       </svg>
       {isActive && (
@@ -172,7 +246,7 @@ export function DraggableShape({
                 <div 
                     key={handle.position}
                     data-resize={handle['data-resize']}
-                    className="absolute bg-white border border-blue-500 w-2.5 h-2.5 -m-1.5"
+                    className="absolute bg-white border border-blue-500 w-2.5 h-2.5 -m-1.5 z-10"
                     style={{
                         cursor: handle.cursor,
                         top: handle.position.includes('top') ? '0' : '100%',
@@ -182,7 +256,7 @@ export function DraggableShape({
             ))}
             <button
                 onClick={handleDeleteClick}
-                className="absolute top-0 right-0 -m-1.5 w-4 h-4 rounded-full bg-blue-600 text-white flex items-center justify-center border border-white"
+                className="absolute top-0 right-0 -m-1.5 w-4 h-4 rounded-full bg-blue-600 text-white flex items-center justify-center border border-white z-10"
                 style={{cursor: 'pointer'}}
             >
                 <X className="w-3 h-3"/>
@@ -192,5 +266,3 @@ export function DraggableShape({
     </div>
   );
 }
-
-    
