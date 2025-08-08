@@ -143,31 +143,31 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onVisible }: PdfPageProps) {
   const finalHeight = isRotated ? displayWidth : displayHeight;
 
   return (
-    <div ref={inViewRef} className="relative flex items-start justify-center" id={`page-${pageInfo.pageNumber}`}>
-      <div 
-        className="relative bg-white shadow-lg transition-transform duration-300 ease-in-out"
-        style={{
-          width: finalWidth,
-          height: finalHeight,
-          transform: `rotate(${pageInfo.rotation}deg) scale(${scale})`,
-          transformOrigin: 'center center',
-        }}
-      >
-        {/* This inner div is a correction container to re-center the canvas after rotation */}
-        <div className="absolute" style={{
-            width: displayWidth,
-            height: displayHeight,
-            top: (finalHeight - displayHeight) / 2,
-            left: (finalWidth - displayWidth) / 2
-        }}>
-            <canvas ref={canvasRef} className="rounded-sm absolute top-0 left-0" />
-        </div>
-        {(isRendering || !hasBeenRendered) && (
-            <div className="absolute inset-0 bg-white/50 flex items-center justify-center">
-              <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-            </div>
-        )}
+    <div 
+      ref={inViewRef}
+      id={`page-${pageInfo.pageNumber}`}
+      className="relative bg-white shadow-lg transition-transform duration-300 ease-in-out"
+      style={{
+        width: finalWidth,
+        height: finalHeight,
+        transform: `rotate(${pageInfo.rotation}deg) scale(${scale})`,
+        transformOrigin: 'center center',
+      }}
+    >
+      {/* This inner div is a correction container to re-center the canvas after rotation */}
+      <div className="absolute" style={{
+          width: displayWidth,
+          height: displayHeight,
+          top: (finalHeight - displayHeight) / 2,
+          left: (finalWidth - displayWidth) / 2
+      }}>
+          <canvas ref={canvasRef} className="rounded-sm absolute top-0 left-0" />
       </div>
+      {(isRendering || !hasBeenRendered) && (
+          <div className="absolute inset-0 bg-white/50 flex items-center justify-center">
+            <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+          </div>
+      )}
     </div>
   );
 }
