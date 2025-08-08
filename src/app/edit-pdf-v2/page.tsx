@@ -4,15 +4,20 @@
 import * as React from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import * as pdfjs from "pdfjs-dist";
-import { Toolbar } from "./components/Toolbar";
+
+import { useToast } from "@/hooks/use-toast";
+import { Toaster } from "@/components/ui/toaster";
+import { MainSidebar } from "./components/MainSidebar";
 import { ThumbnailSidebar } from "./components/ThumbnailSidebar";
+import { EditorHeader } from "./components/EditorHeader";
 import { PdfPage } from "./components/PdfPage";
 import { extractPageInfos } from "./lib/pdf-loader";
 import { rotatePage as rotatePageLogic } from "./lib/page-rotator";
 import type { PageInfo } from "./types";
-import { useToast } from "@/hooks/use-toast";
 import { Loader2, UploadCloud } from "lucide-react";
-import { Toaster } from "@/components/ui/toaster";
+import { PaginationControls } from "./components/PaginationControls";
+import { EditorToolbar } from "./components/EditorToolbar";
+
 
 if (typeof window !== "undefined") {
   pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
@@ -69,15 +74,22 @@ export default function EditPdfPage() {
     const newPageInfos = rotatePageLogic(pageInfos, activePageIndex, degrees);
     setPageInfos(newPageInfos);
   };
+  
+  const handleRotatePage = (index: number) => {
+      if(!pdfDoc) return;
+      const newPageInfos = rotatePageLogic(pageInfos, index, 90);
+      setPageInfos(newPageInfos);
+  }
 
   const handleThumbnailClick = (index: number) => {
     setActivePageIndex(index);
     const pageElement = document.getElementById(`page-${index + 1}`);
     if (pageElement && mainContainerRef.current) {
-      mainContainerRef.current.scrollTo({
-        top: pageElement.offsetTop - 20, // Add some offset
-        behavior: 'smooth'
-      });
+        const containerTop = mainContainerRef.current.offsetTop;
+        mainContainerRef.current.scrollTo({
+            top: pageElement.offsetTop - containerTop - 20, // Adjust for sticky header/padding
+            behavior: 'smooth'
+        });
     }
   };
 
@@ -90,54 +102,64 @@ export default function EditPdfPage() {
   }
 
   return (
-    <div className="flex flex-col h-screen w-full bg-secondary text-foreground overflow-hidden">
+    <div className="flex h-screen w-full bg-slate-50 text-foreground overflow-hidden font-sans">
        <Toaster />
-      <Toolbar
-        onFileSelect={handleFileSelect}
-        onRotate={handleRotate}
-        isPdfLoaded={!!pdfDoc}
-      />
-      <main className="flex-1 flex overflow-hidden">
-        {pdfDoc ? (
-          <>
+       <MainSidebar />
+      <div className="flex flex-1 flex-col overflow-hidden">
+        <EditorHeader onFileSelect={handleFileSelect} />
+        <main className="flex-1 flex overflow-hidden">
             <ThumbnailSidebar
               pdfDoc={pdfDoc}
               pageInfos={pageInfos}
               activePageIndex={activePageIndex}
               onThumbnailClick={handleThumbnailClick}
               onPageInfoChange={handlePageInfoChange}
+              onRotatePage={handleRotatePage}
+              onFileSelect={handleFileSelect}
+              isPdfLoaded={!!pdfDoc}
             />
-            <div ref={mainContainerRef} className="flex-1 overflow-auto p-4 md:p-8 space-y-8">
-              {pageInfos.map((pageInfo, index) => (
-                <PdfPage
-                  key={pageInfo.pageNumber}
-                  pdfDoc={pdfDoc}
-                  pageInfo={pageInfo}
-                  onVisible={() => setActivePageIndex(index)}
-                />
-              ))}
-            </div>
-          </>
-        ) : (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-            {isLoading ? (
+          <div className="flex-1 flex flex-col relative">
+            {pdfDoc ? (
               <>
-                <Loader2 className="h-12 w-12 animate-spin text-primary mb-4" />
-                <h2 className="text-2xl font-bold tracking-tight">Loading PDF...</h2>
-                <p className="text-muted-foreground">Please wait while we process your document.</p>
+                <EditorToolbar />
+                <div ref={mainContainerRef} className="flex-1 overflow-auto bg-secondary p-4 md:p-8 space-y-4">
+                  {pageInfos.map((pageInfo, index) => (
+                    <PdfPage
+                      key={pageInfo.pageNumber}
+                      pdfDoc={pdfDoc}
+                      pageInfo={pageInfo}
+                      onVisible={() => setActivePageIndex(index)}
+                    />
+                  ))}
+                </div>
+                 <PaginationControls
+                    currentPage={activePageIndex + 1}
+                    totalPages={pageInfos.length}
+                    onPageChange={(page) => handleThumbnailClick(page - 1)}
+                 />
               </>
             ) : (
-              <>
-                <UploadCloud className="h-16 w-16 text-muted-foreground mb-4" />
-                <h2 className="text-2xl font-bold tracking-tight">Upload your PDF</h2>
-                <p className="text-muted-foreground max-w-sm mx-auto mt-2">
-                  Click the 'Upload PDF' button in the toolbar to get started. Open, view, and rotate your documents with ease.
-                </p>
-              </>
+              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-secondary">
+                {isLoading ? (
+                  <>
+                    <Loader2 className="h-12 w-12 animate-spin text-blue-600 mb-4" />
+                    <h2 className="text-2xl font-bold tracking-tight">Loading PDF...</h2>
+                    <p className="text-muted-foreground">Please wait while we process your document.</p>
+                  </>
+                ) : (
+                  <>
+                    <UploadCloud className="h-16 w-16 text-muted-foreground mb-4" />
+                    <h2 className="text-2xl font-bold tracking-tight">Upload your PDF</h2>
+                    <p className="text-muted-foreground max-w-sm mx-auto mt-2">
+                      Click the 'Upload PDF' button to get started. Open, view, and rotate your documents with ease.
+                    </p>
+                  </>
+                )}
+              </div>
             )}
           </div>
-        )}
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

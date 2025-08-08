@@ -1,3 +1,4 @@
+
 import type {Config} from 'tailwindcss';
 
 export default {
@@ -10,8 +11,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        body: ['Inter', 'sans-serif'],
-        headline: ['Inter', 'sans-serif'],
+        sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+        body: ['Inter', 'Noto Sans TC', 'sans-serif'],
+        headline: ['Inter', 'Noto Sans TC', 'sans-serif'],
         code: ['monospace'],
       },
       colors: {

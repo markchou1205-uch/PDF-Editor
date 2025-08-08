@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -9,13 +10,18 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { createThumbnail } from "../lib/pdf-loader";
 import { Skeleton } from "@/components/ui/skeleton";
 import Image from "next/image";
+import { Button } from "@/components/ui/button";
+import { Copy, RotateCw, Trash2, Plus, ArrowLeft, X, Cloud } from "lucide-react";
 
 interface ThumbnailSidebarProps {
-  pdfDoc: PDFDocumentProxy;
+  pdfDoc: PDFDocumentProxy | null;
   pageInfos: PageInfo[];
   activePageIndex: number;
   onThumbnailClick: (index: number) => void;
   onPageInfoChange: (index: number, pageInfo: PageInfo) => void;
+  onRotatePage: (index: number) => void;
+  onFileSelect: (file: File | null) => void;
+  isPdfLoaded: boolean;
 }
 
 function Thumbnail({
@@ -24,6 +30,7 @@ function Thumbnail({
   isActive,
   onClick,
   onPageInfoChange,
+  onRotate,
   pageIndex,
 }: {
   pdfDoc: PDFDocumentProxy;
@@ -31,6 +38,7 @@ function Thumbnail({
   isActive: boolean;
   onClick: () => void;
   onPageInfoChange: (index: number, pageInfo: PageInfo) => void;
+  onRotate: () => void;
   pageIndex: number;
 }) {
   const { ref, inView } = useInView({
@@ -44,7 +52,6 @@ function Thumbnail({
       const generateThumbnail = async () => {
         try {
           const page = await pdfDoc.getPage(pageInfo.pageNumber);
-          // Always generate thumbnail in default orientation
           const thumbnailDataUrl = await createThumbnail(page, 0); 
           page.cleanup();
           if (!isCancelled) {
@@ -64,40 +71,48 @@ function Thumbnail({
   const isRotated = pageInfo.rotation % 180 !== 0;
 
   return (
-    <button
+    <div
       ref={ref}
-      onClick={onClick}
       className={cn(
-        "flex flex-col items-center gap-2 p-2 rounded-lg border-2 w-full transition-colors",
-        isActive
-          ? "border-primary bg-primary/10"
-          : "border-transparent hover:border-primary/50 hover:bg-primary/5"
+        "flex flex-col items-center gap-2 p-2 w-full",
       )}
     >
-      <div 
-        className="w-full bg-white rounded-md shadow-md overflow-hidden flex items-center justify-center transition-all duration-300"
-        style={{
-            // The container swaps aspect ratio, but the image inside rotates
-            aspectRatio: isRotated ? '10/7' : '7/10',
-        }}
-        >
-        {pageInfo.thumbnailDataUrl ? (
-          <Image
-            src={pageInfo.thumbnailDataUrl}
-            alt={`Thumbnail of page ${pageInfo.pageNumber}`}
-            width={150}
-            height={212}
-            className="object-contain w-full h-full transition-transform duration-300 ease-in-out"
-            style={{
-                transform: `rotate(${pageInfo.rotation}deg)`
-            }}
-          />
-        ) : (
-          <Skeleton className="w-full h-full" />
-        )}
+        <div className="relative group w-[140px]">
+            <button onClick={onClick} className={cn("w-full bg-white rounded-md border-2 shadow-sm overflow-hidden flex items-center justify-center transition-all duration-300",
+             isActive ? "border-blue-600" : "border-transparent"
+             )}>
+                <div 
+                    className="transition-all duration-300"
+                    style={{
+                        aspectRatio: isRotated ? '10/7' : '7/10',
+                    }}
+                >
+                    {pageInfo.thumbnailDataUrl ? (
+                    <Image
+                        src={pageInfo.thumbnailDataUrl}
+                        alt={`Thumbnail of page ${pageInfo.pageNumber}`}
+                        width={140}
+                        height={198}
+                        className="object-contain w-full h-full transition-transform duration-300 ease-in-out"
+                        style={{
+                            transform: `rotate(${pageInfo.rotation}deg)`
+                        }}
+                    />
+                    ) : (
+                    <Skeleton className="w-full h-full" style={{aspectRatio: '7/10'}} />
+                    )}
+                </div>
+            </button>
+            <div className="absolute bottom-2 right-2 hidden group-hover:flex gap-1">
+                <Button variant="outline" size="icon" className="h-7 w-7 bg-white/80 backdrop-blur-sm hover:bg-white" onClick={onRotate}><RotateCw className="h-4 w-4" /></Button>
+                <Button variant="outline" size="icon" className="h-7 w-7 bg-white/80 backdrop-blur-sm hover:bg-white"><Trash2 className="h-4 w-4" /></Button>
+            </div>
+             <div className="absolute bottom-2 left-2 hidden group-hover:flex">
+                <Button variant="outline" size="icon" className="h-7 w-7 bg-white/80 backdrop-blur-sm hover:bg-white"><Copy className="h-4 w-4" /></Button>
+            </div>
       </div>
-      <span className="text-sm font-medium">{pageInfo.pageNumber}</span>
-    </button>
+      <span className="text-sm font-medium text-slate-700">{pageInfo.pageNumber}</span>
+    </div>
   );
 }
 
@@ -107,14 +122,15 @@ export function ThumbnailSidebar({
   activePageIndex,
   onThumbnailClick,
   onPageInfoChange,
+  onRotatePage,
+  onFileSelect,
+  isPdfLoaded
 }: ThumbnailSidebarProps) {
   const activeThumbnailRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
-    // This is a bit of a hack to get the button element from the div ref
-    const buttonElement = activeThumbnailRef.current?.querySelector('button');
-    if (buttonElement) {
-        buttonElement.scrollIntoView({
+    if (activeThumbnailRef.current) {
+        activeThumbnailRef.current.scrollIntoView({
             block: "nearest",
             behavior: "smooth",
         });
@@ -122,21 +138,47 @@ export function ThumbnailSidebar({
   }, [activePageIndex]);
 
   return (
-    <aside className="hidden md:flex flex-col w-48 bg-background border-r">
-      <ScrollArea className="flex-1">
-        <div className="p-2 space-y-2">
-          {pageInfos.map((page, index) => (
-            <div key={page.pageNumber} ref={index === activePageIndex ? activeThumbnailRef : null}>
-              <Thumbnail
-                pdfDoc={pdfDoc}
-                pageInfo={page}
-                pageIndex={index}
-                isActive={index === activePageIndex}
-                onClick={() => onThumbnailClick(index)}
-                onPageInfoChange={onPageInfoChange}
-              />
+    <aside className="hidden md:flex flex-col w-60 bg-slate-100 border-r border-slate-200">
+        <div className="p-3 border-b border-slate-200">
+            <div className="flex items-center gap-2">
+                 <Button variant="ghost" size="icon" className="h-8 w-8">
+                    <ArrowLeft className="h-5 w-5" />
+                 </Button>
+                 <h2 className="text-lg font-semibold text-slate-800">註解</h2>
             </div>
-          ))}
+            {isPdfLoaded && (
+                <div className="mt-3 text-sm text-slate-600 flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 truncate">
+                        <span className="truncate">230730-北派河洛紫微斗数...</span>
+                        <Button variant="ghost" size="icon" className="h-6 w-6"><X className="h-4 w-4" /></Button>
+                    </div>
+                    <div className="flex items-center gap-1 text-blue-600">
+                        <Cloud className="h-4 w-4" />
+                        <span>儲存至...</span>
+                    </div>
+                </div>
+            )}
+        </div>
+      <ScrollArea className="flex-1">
+        <div className="p-2 pt-4 space-y-2 flex flex-col items-center">
+            {isPdfLoaded && pdfDoc && pageInfos.map((page, index) => (
+                <div key={page.pageNumber} ref={index === activePageIndex ? activeThumbnailRef : null}>
+                <Thumbnail
+                    pdfDoc={pdfDoc}
+                    pageInfo={page}
+                    pageIndex={index}
+                    isActive={index === activePageIndex}
+                    onClick={() => onThumbnailClick(index)}
+                    onPageInfoChange={onPageInfoChange}
+                    onRotate={() => onRotatePage(index)}
+                />
+                </div>
+            ))}
+             {isPdfLoaded && (
+                <button className="w-32 h-10 flex items-center justify-center rounded-full bg-blue-100 text-blue-700 hover:bg-blue-200 transition-colors">
+                    <Plus className="h-5 w-5" />
+                </button>
+             )}
         </div>
       </ScrollArea>
     </aside>

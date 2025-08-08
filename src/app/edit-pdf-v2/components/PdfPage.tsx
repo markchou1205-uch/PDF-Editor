@@ -5,7 +5,6 @@ import * as React from "react";
 import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy } from "pdfjs-dist";
 import type { PageInfo } from "../types";
 import { Loader2 } from "lucide-react";
-import { Card } from "@/components/ui/card";
 import { useInView } from "react-intersection-observer";
 
 interface PdfPageProps {
@@ -20,8 +19,8 @@ export function PdfPage({ pdfDoc, pageInfo, onVisible }: PdfPageProps) {
   const renderTaskRef = React.useRef<RenderTask | null>(null);
   const pageRef = React.useRef<PDFPageProxy | null>(null);
   const { ref: inViewRef, inView } = useInView({
-    threshold: 0.1, // Trigger when 10% of the page is visible
-    triggerOnce: false, // We need this to fire every time
+    threshold: 0.1,
+    triggerOnce: false,
   });
   
   const [hasBeenRendered, setHasBeenRendered] = React.useState(false);
@@ -33,7 +32,6 @@ export function PdfPage({ pdfDoc, pageInfo, onVisible }: PdfPageProps) {
   }, [inView, onVisible]);
 
   React.useEffect(() => {
-    // Only render if it's in view and hasn't been rendered yet.
     if (!inView || hasBeenRendered) return;
 
     let isCancelled = false;
@@ -66,7 +64,7 @@ export function PdfPage({ pdfDoc, pageInfo, onVisible }: PdfPageProps) {
         const dpr = window.devicePixelRatio || 1;
         const scale = 2;
         
-        const viewport = page.getViewport({ scale: scale * dpr, rotation: 0 });
+        const viewport = page.getViewport({ scale: scale * dpr, rotation: 0 }); // Always render unrotated
         
         canvas.height = viewport.height;
         canvas.width = viewport.width;
@@ -79,14 +77,12 @@ export function PdfPage({ pdfDoc, pageInfo, onVisible }: PdfPageProps) {
           viewport: viewport,
         };
         
-        const renderTask = page.render(renderContext);
-        renderTaskRef.current = renderTask;
+        renderTaskRef.current = page.render(renderContext);
 
-        await renderTask.promise;
-
+        await renderTaskRef.current.promise;
         if (!isCancelled) {
           setIsRendering(false);
-          setHasBeenRendered(true); // Mark as rendered
+          setHasBeenRendered(true);
         }
       } catch (error: any) {
         if (error?.name !== 'RenderingCancelledException') {
@@ -110,17 +106,15 @@ export function PdfPage({ pdfDoc, pageInfo, onVisible }: PdfPageProps) {
       isCancelled = true;
       if (renderTaskRef.current) {
         renderTaskRef.current.cancel();
-        renderTaskRef.current = null;
       }
       if (pageRef.current) {
         pageRef.current.cleanup();
-        pageRef.current = null;
       }
+      renderTaskRef.current = null;
+      pageRef.current = null;
     };
-    // Re-run if rotation changes to re-render
-  }, [inView, hasBeenRendered, pdfDoc, pageInfo.pageNumber, pageInfo.rotation]);
-  
-  // When rotation changes, we need to allow re-rendering
+  }, [inView, hasBeenRendered, pdfDoc, pageInfo.pageNumber]);
+
   React.useEffect(() => {
     setHasBeenRendered(false);
   }, [pageInfo.rotation]);
@@ -131,35 +125,40 @@ export function PdfPage({ pdfDoc, pageInfo, onVisible }: PdfPageProps) {
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   const displayWidth = pageInfo.width / dpr;
   const displayHeight = pageInfo.height / dpr;
+  const finalWidth = isRotated ? displayHeight : displayWidth;
+  const finalHeight = isRotated ? displayWidth : displayHeight;
 
   return (
     <div ref={inViewRef} className="relative flex items-start justify-center" id={`page-${pageInfo.pageNumber}`}>
-      <Card className="p-2 shadow-lg max-w-full overflow-auto">
-        <div 
-          className="relative transition-transform duration-300 ease-in-out"
-          style={{
-            width: isRotated ? displayHeight : displayWidth,
-            height: isRotated ? displayWidth : displayHeight,
+      <div 
+        className="relative bg-white shadow-lg transition-transform duration-300 ease-in-out"
+        style={{
+          width: finalWidth,
+          height: finalHeight,
+        }}
+      >
+        <div className="absolute inset-0" style={{
             transform: `rotate(${pageInfo.rotation}deg)`,
             transformOrigin: 'center center',
-          }}
-        >
-          <canvas ref={canvasRef} className="rounded-sm absolute top-0 left-0" />
-          {(isRendering || !hasBeenRendered) && (
+            width: displayWidth,
+            height: displayHeight,
+            top: (finalHeight - displayHeight) / 2,
+            left: (finalWidth - displayWidth) / 2
+        }}>
+            <canvas ref={canvasRef} className="rounded-sm absolute top-0 left-0" />
+        </div>
+        {(isRendering || !hasBeenRendered) && (
             <div 
                 className="absolute inset-0 bg-white/50 flex items-center justify-center"
                 style={{
-                  width: pageInfo.width / dpr,
-                  height: pageInfo.height / dpr,
-                  transform: `rotate(${-pageInfo.rotation}deg)`,
-                  transformOrigin: 'center center',
+                  width: '100%',
+                  height: '100%',
                  }}
             >
-              <Loader2 className="w-8 h-8 animate-spin text-primary" />
+              <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
             </div>
-          )}
-        </div>
-      </Card>
+        )}
+      </div>
     </div>
   );
 }
