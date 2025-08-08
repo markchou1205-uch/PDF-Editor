@@ -75,14 +75,12 @@ export default function EditPdfPage() {
 
   const handleRotateActivePage = () => {
     if (!pdfDoc) return;
-    const newPageInfos = rotatePageLogic(pageInfos, activePageIndex, 90);
-    setPageInfos(newPageInfos);
+    setPageInfos(pages => rotatePageLogic(pages, activePageIndex, 90));
   };
   
   const handleRotatePage = (index: number) => {
       if(!pdfDoc) return;
-      const newPageInfos = rotatePageLogic(pageInfos, index, 90);
-      setPageInfos(newPageInfos);
+      setPageInfos(pages => rotatePageLogic(pages, index, 90));
   }
 
   const handleThumbnailClick = (index: number) => {

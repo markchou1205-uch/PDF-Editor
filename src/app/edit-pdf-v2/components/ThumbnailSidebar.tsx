@@ -46,7 +46,12 @@ function Thumbnail({
   });
 
   const [hasThumbnailBeenGenerated, setHasThumbnailBeenGenerated] = React.useState(!!pageInfo.thumbnailDataUrl);
+  
   const rotation = pageInfo.rotation;
+  
+  React.useEffect(() => {
+      setHasThumbnailBeenGenerated(false);
+  }, [rotation]);
 
   React.useEffect(() => {
     let isCancelled = false;
@@ -54,7 +59,7 @@ function Thumbnail({
       const generateThumbnail = async () => {
         try {
           const page = await pdfDoc.getPage(pageInfo.pageNumber);
-          const thumbnailDataUrl = await createThumbnail(page, 0); // Always generate thumbnail without rotation
+          const thumbnailDataUrl = await createThumbnail(page, rotation); 
           page.cleanup();
           if (!isCancelled) {
             onPageInfoChange(pageIndex, { ...pageInfo, thumbnailDataUrl });
@@ -69,31 +74,26 @@ function Thumbnail({
     return () => {
       isCancelled = true;
     };
-  }, [inView, hasThumbnailBeenGenerated, pageInfo, pdfDoc, pageIndex, onPageInfoChange]);
+  }, [inView, hasThumbnailBeenGenerated, pageInfo, pdfDoc, pageIndex, onPageInfoChange, rotation]);
   
-  React.useEffect(() => {
-      setHasThumbnailBeenGenerated(false);
-  }, [rotation]);
-
-
-  const isRotated = pageInfo.rotation % 180 !== 0;
-
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   const originalWidth = pageInfo.width / (2 * dpr);
   const originalHeight = pageInfo.height / (2 * dpr);
 
   const aspectRatio = originalWidth / originalHeight;
   const thumbContainerWidth = 120; // Max width for a thumbnail
-
+  
   let thumbWidth, thumbHeight;
 
-  if (isRotated) { // Portrait
-      thumbHeight = thumbContainerWidth;
-      thumbWidth = thumbHeight * (1/aspectRatio);
-  } else { // Landscape or square
+  if (aspectRatio >= 1) { // Landscape or square
       thumbWidth = thumbContainerWidth;
       thumbHeight = thumbWidth / aspectRatio;
+  } else { // Portrait
+      thumbHeight = thumbContainerWidth;
+      thumbWidth = thumbHeight * aspectRatio;
   }
+
+  const isRotated = pageInfo.rotation % 180 !== 0;
   
   const containerWidth = isRotated ? thumbHeight : thumbWidth;
   const containerHeight = isRotated ? thumbWidth : thumbHeight;
@@ -108,13 +108,12 @@ function Thumbnail({
         <div 
           className="relative group flex justify-center items-center"
           style={{ 
-            width: 'auto',
             height: `${thumbContainerWidth / Math.min(1, aspectRatio)}px`
           }}
         >
             <button 
                 onClick={onClick} 
-                className={cn("w-full bg-white rounded-md border-2 shadow-sm overflow-hidden flex items-center justify-center transition-all duration-300",
+                className={cn("bg-white rounded-md border-2 shadow-sm overflow-hidden flex items-center justify-center transition-all duration-300",
                     isActive ? "border-blue-600" : "border-transparent"
                 )}
                 style={{
@@ -123,10 +122,8 @@ function Thumbnail({
                 }}
              >
                 <div 
-                    className="relative"
+                    className="relative w-full h-full"
                     style={{
-                        width: thumbWidth,
-                        height: thumbHeight,
                         transform: `rotate(${rotation}deg)`,
                         transformOrigin: 'center center',
                     }}
@@ -161,7 +158,7 @@ export function ThumbnailSidebar({
   pageInfos,
   activePageIndex,
   onThumbnailClick,
-  onPageInfoChange,
+  onPageInfochange,
   onRotatePage,
   isPdfLoaded
 }: ThumbnailSidebarProps) {
@@ -177,7 +174,7 @@ export function ThumbnailSidebar({
   }, [activePageIndex]);
 
   return (
-    <aside className="hidden md:flex flex-col w-[160px] bg-slate-100 border-r border-slate-200">
+    <aside className="hidden md:flex flex-col w-[140px] bg-slate-100 border-r border-slate-200">
         <div className="p-3 border-b border-slate-200">
             <div className="flex items-center gap-2">
                  <Button variant="ghost" size="icon" className="h-8 w-8">
@@ -204,7 +201,7 @@ export function ThumbnailSidebar({
                     pageIndex={index}
                     isActive={index === activePageIndex}
                     onClick={() => onThumbnailClick(index)}
-                    onPageInfoChange={onPageInfoChange}
+                    onPageInfoChange={onPageInfochange}
                     onRotate={() => onRotatePage(index)}
                 />
                 </div>
