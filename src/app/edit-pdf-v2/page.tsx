@@ -167,10 +167,10 @@ export default function EditPdfPage() {
                 <EditorToolbar onRotate={handleRotateActivePage} canRotate={!!pdfDoc} />
                 <div ref={mainContainerRef} className="flex-1 overflow-auto bg-secondary p-4 md:p-8">
                   {pageInfos.map((pageInfo, index) => (
-                    <div 
+                    <div
                       key={`${pageInfo.pageNumber}-${pageInfo.rotation}`}
                       style={{
-                        marginBottom: index < pageInfos.length - 1 ? `${1 * scale}rem` : '0'
+                        marginBottom: index < pageInfos.length - 1 ? '1rem' : '0'
                       }}
                     >
                       <PdfPage
