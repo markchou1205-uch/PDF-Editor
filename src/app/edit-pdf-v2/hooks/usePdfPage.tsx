@@ -36,9 +36,20 @@ function applyOverlayRotation(el: HTMLElement, viewport: { width:number; height:
   else if (r === 270)t = `rotate(270deg) translate(-${w}px, 0)`;
   el.style.transform = t;
 }
+
+function syncPageFrameSize(pageEl: HTMLElement, viewport: {width:number;height:number;rotation:number}) {
+  const r = ((viewport.rotation % 360) + 360) % 360;
+  const frameW = (r % 180 === 0) ? viewport.width  : viewport.height;
+  const frameH = (r % 180 === 0) ? viewport.height : viewport.width;
+  pageEl.style.width  = `${frameW}px`;
+  pageEl.style.height = `${frameH}px`;
+  pageEl.style.position = 'relative';
+  pageEl.style.overflow = 'visible';
+}
   
 export function usePdfPage(
   page: PDFPageProxy | null,
+  pageRef: React.RefObject<HTMLDivElement>,
   options: UsePdfPageOpts = {}
 ) {
   const {
@@ -63,22 +74,22 @@ export function usePdfPage(
   const verRef = useRef(0);
   const renderTaskRef = useRef<RenderTask | null>(null);
 
-  // === Canvas Rendering ===
-  const canvasEl = canvasRef.current;
-  const deps = [enabled, page, canvasEl, dpr, viewport?.width, viewport?.height, viewport?.rotation];
+  const deps = [enabled, page, canvasRef.current, dpr, viewport?.width, viewport?.height, viewport?.rotation];
   
   useEffect(() => {
-    if (!enabled || !page || !canvasEl || !viewport) return;
+    const canvasEl = canvasRef.current;
+    const pageEl = pageRef.current;
+    if (!enabled || !page || !canvasEl || !viewport || !pageEl) return;
   
+    syncPageFrameSize(pageEl, viewport);
     const ver = ++verRef.current;
   
-    // A) 先把尺寸「設成 viewport」，防止 300×150
     const cssW = `${viewport.width}px`;
     const cssH = `${viewport.height}px`;
     const pxW  = Math.max(1, Math.floor(viewport.width  * dpr));
     const pxH  = Math.max(1, Math.floor(viewport.height * dpr));
   
-    canvasEl.width = pxW;   // 這兩個屬性不能省
+    canvasEl.width = pxW;
     canvasEl.height = pxH;
     canvasEl.style.width  = cssW;
     canvasEl.style.height = cssH;
@@ -86,10 +97,8 @@ export function usePdfPage(
     const ctx = canvasEl.getContext('2d')!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   
-    // 偵錯
     console.log('[Canvas] sized', { pxW, pxH, cssW, cssH });
   
-    // B) 取消舊任務，下一幀再 render
     renderTaskRef.current?.cancel();
     renderTaskRef.current = null;
   
@@ -104,58 +113,45 @@ export function usePdfPage(
     return () => { cancelAnimationFrame(raf); renderTaskRef.current?.cancel(); };
   }, deps);
 
-// === TextLayer Rendering ===
-const textLayerEl = textRef.current;
-const depsTL = [enabled, page, textLayerEl, viewport?.width, viewport?.height, viewport?.rotation, options?.disableCombineTextItems];
+const depsTL = [enabled, page, textRef.current, viewport?.width, viewport?.height, viewport?.rotation];
 
 useEffect(() => {
-    if (!enabled || !page || !textLayerEl || !viewport) return;
-  let cancelled = false;
-  const ver = ++verRef.current;
+    const textLayerEl = textRef.current;
+    const pageEl = pageRef.current;
+    if (!enabled || !page || !textLayerEl || !viewport || !pageEl) return;
+
+    syncPageFrameSize(pageEl, viewport);
+    let cancelled = false;
+    const ver = ++verRef.current;
+
+    applyOverlayRotation(textLayerEl, viewport);
 
     (async () => {
-    try {
-      applyOverlayRotation(textLayerEl, viewport);
-      // 等下一幀，確保節點已掛上（避免剛好被替換）
-      await new Promise(r => requestAnimationFrame(() => r(null)));
-      if (cancelled || !document.body.contains(textLayerEl)) return;
+        await new Promise(r => requestAnimationFrame(() => r(null)));
+        if (cancelled || !document.body.contains(textLayerEl)) return;
 
-      // 準備 render 參數（先走舊 API，穩定；之後可再切 v4）
-      let args: any = {
-        container: textLayerEl,
-        viewport,
-        textDivs: [],
-      };
-      
         const textContent = await page.getTextContent({
-          includeMarkedContent: false,
-          disableCombineTextItems: options.disableCombineTextItems,
+            includeMarkedContent: false,
+            disableCombineTextItems: options.disableCombineTextItems,
         });
-        args.textContent = textContent; // ← 保證有 textContent.items
-      
-      if (cancelled || verRef.current !== ver) return;
+        if (cancelled || verRef.current !== ver) return;
 
-      // 就在要渲染的這一刻才清空（避免早清）
-      textLayerEl.innerHTML = '';
+        textLayerEl.innerHTML = '';
 
-      const task = (window as any).pdfjsLib.renderTextLayer(args);
-      await task.promise;
-      if (cancelled || verRef.current !== ver) return;
+        const task = (window as any).pdfjsLib.renderTextLayer({
+            container: textLayerEl,
+            viewport,
+            textDivs: [],
+            textContent,
+        });
 
-      // 成功後再做你的後處理（例如鎖 transform、防覆蓋、baseline 微調）
-      // hardenTextLayerTransform(textLayerEl);
-      // applyBaselineFix(textLayerEl, { manualEm: options.baselineEm ?? 0.5 });
+        await task.promise;
+        if (cancelled || verRef.current !== ver) return;
 
-      // 簡單驗證
-      console.log('[POST] textLayer children =', textLayerEl.children.length);
-      const first = textLayerEl.querySelector<HTMLElement>('div[style*="transform"]');
-      console.log('[POST] first transform =', first && getComputedStyle(first).transform);
-    } catch (e) {
-      if (!cancelled) console.error('[TextLayer] render failed:', e);
-    }
-  })();
+        console.log('[TextLayer] children after render =', textLayerEl.children.length);
+    })();
 
-  return () => { cancelled = true; };
+    return () => { cancelled = true; };
 }, depsTL);
 
 
@@ -171,25 +167,18 @@ export function PdfPageView(props: {
   children?: React.ReactNode;
 }) {
   const { page, enabled = true, className, options, children } = props;
+  const pageRef = useRef<HTMLDivElement>(null);
   
-  const { status, viewport, canvasRef, textRef } = usePdfPage(page, {
+  const { status, viewport, canvasRef, textRef } = usePdfPage(page, pageRef, {
     enabled,
     ...options,
   });
 
-  const w = viewport?.width ? Math.floor(viewport.width) : 0;
-  const h = viewport?.height ? Math.floor(viewport.height) : 0;
-
-  const isRotated = viewport && viewport.rotation % 180 !== 0;
-  const containerWidth = isRotated ? h : w;
-  const containerHeight = isRotated ? w : h;
-
   return (
     <div
+      ref={pageRef}
       className={className ?? "page"}
       style={{ 
-        width: containerWidth, 
-        height: containerHeight, 
         position: 'relative',
         ['--scale-factor' as any]: viewport?.scale ?? 1,
       }}
