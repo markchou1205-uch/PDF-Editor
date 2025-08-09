@@ -564,7 +564,7 @@ export default function EditPdfPage() {
                                         viewport={viewport}
                                         enabled={!!visiblePages[index]}
                                         options={{
-                                            textColor: "transparent",
+                                            textColor: "red",
                                             baselineEm: 0.5,
                                             disableCombineTextItems: false,
                                             maxDpr: 2,
@@ -685,6 +685,7 @@ export default function EditPdfPage() {
     </div>
   );
 }
+
 
 
 

@@ -95,9 +95,10 @@ body {
   inset:0; 
   transform-origin:0 0; 
   user-select:text; 
-  color:var(--textlayer-color, red); 
-  --baseline-fix:0px; 
+  color:red !important; 
+  opacity: 1 !important;
   z-index: 20;
+  --baseline-fix:0px; 
 }
 .textLayer[data-baseline-fix="true"] { 
   transform: translateY(var(--baseline-fix)); 
@@ -106,10 +107,5 @@ body {
   position:absolute !important; 
   white-space:pre !important; 
   transform-origin:0 0 !important;
-  font-family: initial !important;
-  font-size: initial !important;
-  line-height: normal !important;
-  letter-spacing: normal !important;
-  text-align: initial !important;
-  text-transform: none !important;
 }
+

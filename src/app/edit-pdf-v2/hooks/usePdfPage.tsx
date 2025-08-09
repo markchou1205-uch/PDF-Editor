@@ -73,13 +73,16 @@ export function usePdfPage(
   const dpr = useMemo(() => Math.min(window.devicePixelRatio || 1, maxDpr), [maxDpr]);
 
   const renderTaskRef = useRef<RenderTask | null>(null);
-  const versionRef = useRef(0);
+  const canvasDeps = [enabled, page, canvasEl, dpr, viewport?.width, viewport?.height, viewport?.rotation];
+  const textLayerDeps = [...canvasDeps, textLayerEl, textColor, baselineEm, disableCombineTextItems];
+
 
   // Canvas render
   useEffect(() => {
     if (!enabled || !page || !viewport || !canvasEl) return;
-    let cancelled = false;
-    const ver = ++versionRef.current;
+    
+    renderTaskRef.current?.cancel();
+    renderTaskRef.current = null;
 
     const ctx = canvasEl.getContext("2d")!;
     canvasEl.width  = Math.floor(viewport.width * dpr);
@@ -88,44 +91,31 @@ export function usePdfPage(
     canvasEl.style.height = `${viewport.height}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // 取消上一個任務
-    renderTaskRef.current?.cancel();
-    renderTaskRef.current = null;
-
-    const id = requestAnimationFrame(() => {
-      if (cancelled) return;
+    const rafId = requestAnimationFrame(() => {
       // @ts-ignore
       const task: RenderTask = page.render({ canvasContext: ctx, viewport });
       renderTaskRef.current = task;
-      task.promise
-        .then(() => {
-             if (versionRef.current === ver) renderTaskRef.current = null;
-        })
-        .catch((err) => {
-            if (err?.name === 'RenderingCancelledException') {
-                return; // Suppress expected error
+      task.promise.then(() => {
+            if(renderTaskRef.current === task) renderTaskRef.current = null;
+        }).catch((err) => {
+            if (err?.name !== 'RenderingCancelledException') {
+                 console.error("Canvas rendering error:", err);
             }
-            console.error("Canvas rendering error:", err);
+            if(renderTaskRef.current === task) renderTaskRef.current = null;
         });
     });
 
     return () => {
-      cancelled = true;
-      cancelAnimationFrame(id);
+      cancelAnimationFrame(rafId);
       renderTaskRef.current?.cancel();
-      renderTaskRef.current = null;
     };
-  }, [enabled, page, viewport?.width, viewport?.height, viewport?.rotation, canvasEl, dpr]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, canvasDeps);
 
   // TextLayer render
   useEffect(() => {
     if (!enabled || !page || !viewport || !textLayerEl) return;
     let cancelled = false;
-    const ver = ++versionRef.current;
-
-    textLayerEl.classList.add("textLayer");
-    textLayerEl.style.setProperty("--textlayer-color", textColor);
-    textLayerEl.style.setProperty('--scale-factor', String(viewport.scale));
 
     async function run() {
       try {
@@ -135,9 +125,10 @@ export function usePdfPage(
           page!.getTextContent({ includeMarkedContent: true, disableCombineTextItems });
         textContentCache.set(page!, cached);
         const textContent = await cached;
-        if (cancelled || ver !== versionRef.current) return;
+        if (cancelled) return;
 
         textLayerEl.innerHTML = "";
+        textLayerEl.style.setProperty("--scale-factor", String(viewport.scale));
         // @ts-ignore
         const task = (window as any).pdfjsLib.renderTextLayer({
           textContentSource: textContent,
@@ -146,22 +137,28 @@ export function usePdfPage(
           textDivs: [],
         });
         await task.promise;
-        if (cancelled || ver !== versionRef.current) return;
+        if (cancelled) return;
         
         hardenTextLayer(textLayerEl);
-        const applied = applyBaselineFix(textLayerEl, textContent, baselineEm);
         debugTextLayer(textLayerEl);
+        const applied = applyBaselineFix(textLayerEl, textContent, baselineEm);
         setBaselinePx(applied);
         setStatus("done");
       } catch (e:any) {
-        if (e?.name === 'RenderingCancelledException') return;
-        setStatus("error");
+        if (e?.name !== 'RenderingCancelledException') {
+            console.error("TextLayer rendering error:", e);
+            setStatus("error");
+        }
       }
     }
 
-    const id = requestAnimationFrame(run);
-    return () => { cancelled = true; cancelAnimationFrame(id); };
-  }, [enabled, page, viewport?.width, viewport?.height, viewport?.rotation, textLayerEl, textColor, baselineEm, disableCombineTextItems]);
+    const rafId = requestAnimationFrame(run);
+    return () => { 
+        cancelled = true; 
+        cancelAnimationFrame(rafId); 
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, textLayerDeps);
 
   return { status, baselinePx, dpr };
 }
