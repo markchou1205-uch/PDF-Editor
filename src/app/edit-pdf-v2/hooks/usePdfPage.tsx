@@ -139,23 +139,23 @@ export function usePdfPage(
             try {
                 let src: any;
                 if (page.streamTextContent) {
-                  src = {
-                    textContentSource: page.streamTextContent({
-                      includeMarkedContent: false,
-                      disableCombineTextItems: options.disableCombineTextItems,
-                    }),
-                  };
+                    src = {
+                        textContentSource: page.streamTextContent({
+                            includeMarkedContent: false,
+                            disableCombineTextItems: options.disableCombineTextItems,
+                        }),
+                    };
                 } else {
-                  const tc = await (
-                    textContentCache.get(page) ??
-                    page.getTextContent({
-                      includeMarkedContent: false,
-                      disableCombineTextItems: options.disableCombineTextItems,
-                    })
-                  );
-                  if (cancelled) return;
-                  textContentCache.set(page, Promise.resolve(tc as TextContentWithStyles));
-                  src = { textContent: tc };
+                    const tc = await (
+                        textContentCache.get(page) ??
+                        page.getTextContent({
+                            includeMarkedContent: false,
+                            disableCombineTextItems: options.disableCombineTextItems,
+                        })
+                    );
+                    if (cancelled) return;
+                    textContentCache.set(page, Promise.resolve(tc));
+                    src = { textContent: tc };
                 }
 
                 if (cancelled || verRef.current !== ver) return;
@@ -166,13 +166,14 @@ export function usePdfPage(
                     container: textLayerEl,
                     viewport,
                     textDivs: [],
-                    ...src,
+                    ...src
                 });
                 
                 await task.promise;
                 if (cancelled || verRef.current !== ver) return;
 
-                const textContent = src.textContent ?? (await src.textContentSource.promise);
+                const textContent = src.textContent ?? (await src.textContentSource?.promise);
+                if (!textContent) return;
 
                 dumpFirstTextNode(textLayerEl);
                 countTransformedDivs(textLayerEl);
@@ -342,3 +343,5 @@ function dumpFirstTextNode(textLayerEl: HTMLElement) {
     }
     console.groupEnd();
 }
+
+    
