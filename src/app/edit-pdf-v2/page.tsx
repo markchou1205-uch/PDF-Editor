@@ -4,7 +4,6 @@
 import * as React from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import * as pdfjs from "pdfjs-dist";
-import { Util } from 'pdfjs-dist/legacy/build/pdf';
 
 import { useToast } from "@/hooks/use-toast";
 import { Toaster } from "@/components/ui/toaster";
@@ -457,7 +456,7 @@ export default function EditPdfPage() {
           const pageElement = document.getElementById(`page-${index + 1}`);
           if (pageElement) {
             const pageRect = pageElement.getBoundingClientRect();
-            const visibleTop = Math.max(pageRect.top, containerRect.top);
+            const visibleTop = Math.max(pageRect.top, containerTop);
             const visibleBottom = Math.min(pageRect.bottom, containerRect.bottom);
             const visibleHeight = Math.max(0, visibleBottom - visibleTop);
             const visibility = visibleHeight / pageRect.height;
@@ -568,6 +567,7 @@ export default function EditPdfPage() {
                           id={`page-container-${index + 1}`}
                         >
                           <PdfPage
+                            pdfjs={pdfjs}
                             pdfDoc={pdfDoc}
                             pageInfo={pageInfo}
                             scale={scale}

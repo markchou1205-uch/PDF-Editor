@@ -2,14 +2,14 @@
 "use client";
 
 import * as React from "react";
-import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy, type TextContent } from "pdfjs-dist";
-import { Util } from 'pdfjs-dist/legacy/build/pdf';
+import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy, type TextContent, type PDFJSStatic } from "pdfjs-dist";
 import type { PageInfo } from "../types";
 import { Loader2 } from "lucide-react";
 import { useInView } from "react-intersection-observer";
 import { cn } from "@/lib/utils";
 
 interface PdfPageProps {
+  pdfjs: PDFJSStatic;
   pdfDoc: PDFDocumentProxy;
   pageInfo: PageInfo;
   scale: number;
@@ -20,7 +20,7 @@ interface PdfPageProps {
   onPageMouseUp: (pageIndex: number) => void;
 }
 
-function TextLayer({ textContent, scale, isInteractive, viewport }: {textContent: TextContent | null, scale: number, isInteractive: boolean, viewport: any}) {
+function TextLayer({ pdfjs, textContent, scale, isInteractive, viewport }: {pdfjs: PDFJSStatic, textContent: TextContent | null, scale: number, isInteractive: boolean, viewport: any}) {
     if (!textContent || !viewport) return null;
 
     const textLayerRef = React.useRef<HTMLDivElement>(null);
@@ -35,7 +35,7 @@ function TextLayer({ textContent, scale, isInteractive, viewport }: {textContent
         const textStyles = textContent.styles;
     
         textItems.forEach((item: any) => {
-            let tx = Util.transform(viewport.transform, item.transform);
+            let tx = pdfjs.Util.transform(viewport.transform, item.transform);
     
             const style = textStyles[item.fontName];
             const textDiv = document.createElement('span');
@@ -43,7 +43,7 @@ function TextLayer({ textContent, scale, isInteractive, viewport }: {textContent
             textDiv.style.fontFamily = style.fontFamily;
             textDiv.style.transform = `matrix(${tx.join(',')})`;
             textDiv.style.fontSize = `${Math.sqrt(tx[2] * tx[2] + tx[3] * tx[3])}px`;
-            textDiv.style.color = Util.makeCssRgb(item.color || [0,0,0]);
+            textDiv.style.color = pdfjs.Util.makeCssRgb(item.color || [0,0,0]);
             textDiv.style.left = `${tx[4]}px`;
             textDiv.style.top = `${tx[5]}px`;
             textDiv.style.position = 'absolute';
@@ -56,7 +56,7 @@ function TextLayer({ textContent, scale, isInteractive, viewport }: {textContent
             textLayerDiv.appendChild(textDiv);
         });
     
-      }, [textContent, viewport]);
+      }, [textContent, viewport, pdfjs]);
 
 
     return (
@@ -71,6 +71,7 @@ function TextLayer({ textContent, scale, isInteractive, viewport }: {textContent
 }
 
 export function PdfPage({ 
+    pdfjs,
     pdfDoc, 
     pageInfo, 
     scale, 
@@ -104,14 +105,14 @@ export function PdfPage({
     let pageProxy: PDFPageProxy | null = null;
 
     const needsReRender = lastRendered.current.scale !== scale || lastRendered.current.rotation !== rotation;
-    if (needsReRender) {
-      setHasBeenRendered(false);
-      setTextContent(null);
-    }
     
     if (!inView || (hasBeenRendered && !needsReRender)) return;
 
     const renderPage = async () => {
+      if (needsReRender) {
+        setHasBeenRendered(false);
+        setTextContent(null);
+      }
       setIsRendering(true);
       try {
         pageProxy = await pdfDoc.getPage(pageNumber);
@@ -242,6 +243,7 @@ export function PdfPage({
           
           {/* Layer 2: Text Layer for selection */}
           <TextLayer 
+            pdfjs={pdfjs}
             textContent={textContent} 
             scale={scale} 
             isInteractive={!isDrawingMode && !isManipulatingObject}
