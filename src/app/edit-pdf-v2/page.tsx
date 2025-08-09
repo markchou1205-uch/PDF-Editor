@@ -23,7 +23,6 @@ import { FloatingShapeToolbar } from "./components/FloatingShapeToolbar";
 import { FloatingImageToolbar } from "./components/FloatingImageToolbar";
 import { DraggableShape } from "./components/DraggableShape";
 import { DraggableImage } from "./components/DraggableImage";
-import { cn } from "@/lib/utils";
 
 if (typeof window !== "undefined") {
   pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
@@ -49,7 +48,6 @@ type EditorState = {
   images: ImageObject[];
   activeImageId: string | null;
   pendingImage: { src: string; width: number; height: number; } | null;
-  isManipulatingObject: boolean;
   isDrawing: boolean;
 };
 
@@ -79,9 +77,7 @@ type EditorAction =
   | { type: 'DELETE_IMAGE'; payload: string }
   | { type: 'SET_ACTIVE_IMAGE'; payload: string | null }
   | { type: 'DESELECT_ALL' }
-  | { type: 'TOGGLE_PAGE_SELECTION'; payload: number }
-  | { type: 'SET_MANIPULATING'; payload: boolean };
-
+  | { type: 'TOGGLE_PAGE_SELECTION'; payload: number };
 
 const initialState: EditorState = {
   pdfDoc: null,
@@ -101,7 +97,6 @@ const initialState: EditorState = {
   images: [],
   activeImageId: null,
   pendingImage: null,
-  isManipulatingObject: false,
   isDrawing: false,
 };
 
@@ -139,8 +134,6 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         newPageInfos[index] = info;
         return { ...state, pageInfos: newPageInfos };
     }
-    case 'SET_MANIPULATING':
-        return { ...state, isManipulatingObject: action.payload };
     case 'SET_EDITOR_MODE': {
       const { mode, shapeType } = action.payload;
       return {
@@ -187,7 +180,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         return { ...state, textBoxes: state.textBoxes.filter(tb => tb.id !== action.payload), activeTextBoxId: null };
     }
     case 'SET_ACTIVE_TEXTBOX': {
-        return { ...state, activeTextBoxId: action.payload, activeShapeId: null, activeImageId: null, editorMode: 'select', isManipulatingObject: !!action.payload };
+        return { ...state, activeTextBoxId: action.payload, activeShapeId: null, activeImageId: null, editorMode: 'select' };
     }
      case 'UPDATE_SHAPE': {
         return { ...state, shapes: state.shapes.map(s => s.id === action.payload.id ? {...s, ...action.payload.props} : s) };
@@ -196,7 +189,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         return { ...state, shapes: state.shapes.filter(s => s.id !== action.payload), activeShapeId: null };
     }
     case 'SET_ACTIVE_SHAPE': {
-        return { ...state, activeShapeId: action.payload, activeTextBoxId: null, activeImageId: null, editorMode: 'select', isManipulatingObject: !!action.payload };
+        return { ...state, activeShapeId: action.payload, activeTextBoxId: null, activeImageId: null, editorMode: 'select' };
     }
     case 'SET_PENDING_IMAGE': {
         return { ...state, pendingImage: action.payload };
@@ -230,10 +223,10 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         return { ...state, images: state.images.filter(img => img.id !== action.payload), activeImageId: null };
     }
     case 'SET_ACTIVE_IMAGE': {
-        return { ...state, activeImageId: action.payload, activeShapeId: null, activeTextBoxId: null, editorMode: 'select', isManipulatingObject: !!action.payload };
+        return { ...state, activeImageId: action.payload, activeShapeId: null, activeTextBoxId: null, editorMode: 'select' };
     }
      case 'DESELECT_ALL': {
-        return { ...state, activeTextBoxId: null, activeShapeId: null, activeImageId: null, isManipulatingObject: false };
+        return { ...state, activeTextBoxId: null, activeShapeId: null, activeImageId: null };
     }
      case 'START_DRAWING_SHAPE': {
       if (!state.drawingShape) return state;
@@ -310,12 +303,23 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
   }
 }
 
+export const EditorContext = React.createContext<{
+    state: EditorState;
+    dispatch: React.Dispatch<EditorAction>;
+    pdfjs: any;
+}>({
+    state: initialState,
+    dispatch: () => null,
+    pdfjs: pdfjs,
+});
+
+
 export default function EditPdfPage() {
   const [state, dispatch] = React.useReducer(editorReducer, initialState);
   const {
     pdfDoc, pageInfos, activePageIndex, scale, isLoading, fileName, viewMode,
     selectedPages, editorMode, textBoxes, activeTextBoxId, shapes, activeShapeId, drawingShape,
-    images, activeImageId, pendingImage, isManipulatingObject, isDrawing
+    images, activeImageId
   } = state;
 
   const editorRef = React.useRef<HTMLDivElement>(null);
@@ -398,28 +402,6 @@ export default function EditPdfPage() {
        dispatch({ type: 'DESELECT_ALL' });
     }
   }
-
-  const handlePageMouseDown = (pageIndex: number, x: number, y: number) => {
-    if (editorMode === 'text') {
-      dispatch({ type: 'ADD_TEXTBOX', payload: { pageIndex, x, y } });
-    } else if (editorMode === 'shape' && drawingShape) {
-      dispatch({ type: 'START_DRAWING_SHAPE', payload: { pageIndex, x, y } });
-    } else if (editorMode === 'image' && pendingImage) {
-      dispatch({ type: 'ADD_IMAGE', payload: { pageIndex, x, y } });
-    }
-  };
-  
-  const handlePageMouseMove = (pageIndex: number, x: number, y: number) => {
-     if (isDrawing && drawingShape && drawingShape.pageIndex === pageIndex) {
-      dispatch({ type: 'UPDATE_DRAWING_SHAPE', payload: { x, y } });
-    }
-  };
-  
-  const handlePageMouseUp = (pageIndex: number) => {
-     if(isDrawing) {
-       dispatch({ type: 'FINISH_DRAWING_SHAPE' });
-     }
-  }
   
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -486,182 +468,181 @@ export default function EditPdfPage() {
   const getCursor = () => {
     if (editorMode === 'text') return 'text';
     if (editorMode === 'shape') return 'crosshair';
-    if (editorMode === 'image' && pendingImage) return 'crosshair';
+    if (editorMode === 'image' && state.pendingImage) return 'crosshair';
     if (editorMode === 'pan') return 'grab';
     return 'default';
   }
 
-  const isDrawingMode = editorMode === 'shape' || (editorMode === 'image' && !!pendingImage) || editorMode === 'text';
+  const isDrawingMode = editorMode === 'shape' || (editorMode === 'image' && !!state.pendingImage) || editorMode === 'text';
+
+  const isManipulatingObject = !!activeShapeId || !!activeTextBoxId || !!activeImageId;
 
   return (
-    <div className="flex h-screen w-full bg-slate-50 text-foreground overflow-hidden font-sans">
-       <Toaster />
-      <div className="flex flex-1 flex-col overflow-hidden">
-        <EditorHeader 
-            onFileSelect={handleFileSelect} 
-            fileName={fileName}
-            isPdfLoaded={!!pdfDoc}
-        />
-        <main className="flex-1 flex overflow-hidden">
-          {viewMode === 'editor' && (
-            <ThumbnailSidebar
-              pdfDoc={pdfDoc}
-              pageInfos={pageInfos}
-              activePageIndex={activePageIndex}
-              onThumbnailClick={handleThumbnailClick}
-              onPageInfoChange={handlePageInfoChange}
-              onRotatePage={handleRotatePage}
-              isPdfLoaded={!!pdfDoc}
+    <EditorContext.Provider value={{ state, dispatch, pdfjs }}>
+        <div className="flex h-screen w-full bg-slate-50 text-foreground overflow-hidden font-sans">
+        <Toaster />
+        <div className="flex flex-1 flex-col overflow-hidden">
+            <EditorHeader 
+                onFileSelect={handleFileSelect} 
+                fileName={fileName}
+                isPdfLoaded={!!pdfDoc}
             />
-          )}
-          <div className="flex-1 flex flex-col relative" onClick={handleContainerClick}>
-            {pdfDoc ? (
-              <>
-                <EditorToolbar 
-                    onRotate={handleRotateActivePage} 
-                    canRotate={!!pdfDoc}
-                    viewMode={viewMode}
-                    onViewModeChange={(mode) => dispatch({ type: 'SET_VIEW_MODE', payload: mode })}
-                    editorMode={editorMode}
-                    onEditorModeChange={(mode, shapeType) => dispatch({ type: 'SET_EDITOR_MODE', payload: { mode, shapeType } })}
-                    onImageSelect={handleImageSelect}
+            <main className="flex-1 flex overflow-hidden">
+            {viewMode === 'editor' && (
+                <ThumbnailSidebar
+                pdfDoc={pdfDoc}
+                pageInfos={pageInfos}
+                activePageIndex={activePageIndex}
+                onThumbnailClick={handleThumbnailClick}
+                onPageInfoChange={handlePageInfoChange}
+                onRotatePage={handleRotatePage}
+                isPdfLoaded={!!pdfDoc}
                 />
-                {activeTextBox && (
-                    <FloatingToolbar
-                        textBox={activeTextBox}
-                        onStyleChange={(newStyles) => {
-                            if (!activeTextBoxId) return;
-                            setTimeout(() => {
-                                if(editorRef.current) {
-                                  dispatch({ type: 'UPDATE_TEXTBOX', payload: { id: activeTextBoxId, props: { content: editorRef.current.innerHTML } } });
-                                }
-                            }, 0);
-                        }}
-                        editorRef={editorRef}
+            )}
+            <div className="flex-1 flex flex-col relative" onClick={handleContainerClick}>
+                {pdfDoc ? (
+                <>
+                    <EditorToolbar 
+                        onRotate={handleRotateActivePage} 
+                        canRotate={!!pdfDoc}
+                        viewMode={viewMode}
+                        onViewModeChange={(mode) => dispatch({ type: 'SET_VIEW_MODE', payload: mode })}
+                        editorMode={editorMode}
+                        onEditorModeChange={(mode, shapeType) => dispatch({ type: 'SET_EDITOR_MODE', payload: { mode, shapeType } })}
+                        onImageSelect={handleImageSelect}
                     />
-                )}
-                {activeShape && (
-                    <FloatingShapeToolbar
-                        shape={activeShape}
-                        onStyleChange={(newStyles) => dispatch({ type: 'UPDATE_SHAPE', payload: { id: activeShape.id, props: newStyles } })}
-                    />
-                )}
-                {activeImage && (
-                    <FloatingImageToolbar
-                        image={activeImage}
-                        onUpdate={(props) => dispatch({ type: 'UPDATE_IMAGE', payload: { id: activeImage.id, props } })}
-                    />
-                )}
-                {viewMode === 'editor' ? (
-                  <>
-                  <div 
-                    ref={mainContainerRef} 
-                    className="flex-1 overflow-auto bg-secondary p-4 md:p-8"
-                    style={{cursor: getCursor()}}
-                  >
-                    <div className="flex flex-col items-center">
-                      {pageInfos.map((pageInfo, index) => (
-                        <div
-                          key={pageInfo.pageNumber}
-                          className="mb-4 relative"
-                          id={`page-container-${index + 1}`}
-                        >
-                          <PdfPage
-                            pdfjs={pdfjs}
-                            pdfDoc={pdfDoc}
-                            pageInfo={pageInfo}
-                            scale={scale}
-                            isDrawingMode={isDrawingMode}
-                            isManipulatingObject={isManipulatingObject}
-                            onPageMouseDown={handlePageMouseDown}
-                            onPageMouseMove={handlePageMouseMove}
-                            onPageMouseUp={handlePageMouseUp}
-                          >
-                           
-                                {images.filter(img => img.pageIndex === index).map(img => (
-                                    <DraggableImage
-                                      key={img.id}
-                                      image={img}
-                                      scale={scale}
-                                      onUpdate={(id, props) => dispatch({ type: 'UPDATE_IMAGE', payload: { id, props } })}
-                                      onSelect={() => dispatch({ type: 'SET_ACTIVE_IMAGE', payload: img.id })}
-                                      onDelete={(id) => dispatch({ type: 'DELETE_IMAGE', payload: id })}
-                                      isActive={img.id === activeImageId}
-                                    />
-                                ))}
-                                {shapes.filter(s => s.pageIndex === index).map(s => (
-                                    <DraggableShape
-                                      key={s.id}
-                                      shape={s}
-                                      scale={scale}
-                                      onUpdate={(id, props) => dispatch({ type: 'UPDATE_SHAPE', payload: { id, props } })}
-                                      onSelect={() => dispatch({ type: 'SET_ACTIVE_SHAPE', payload: s.id })}
-                                      onDelete={(id) => dispatch({ type: 'DELETE_SHAPE', payload: id })}
-                                      isActive={s.id === activeShapeId}
-                                    />
-                                ))}
-                                {textBoxes.filter(tb => tb.pageIndex === index).map(tb => (
-                                    <DraggableTextBox
-                                        key={tb.id}
-                                        textBox={tb}
+                    {activeTextBox && (
+                        <FloatingToolbar
+                            textBox={activeTextBox}
+                            onStyleChange={(newStyles) => {
+                                if (!activeTextBoxId) return;
+                                setTimeout(() => {
+                                    if(editorRef.current) {
+                                    dispatch({ type: 'UPDATE_TEXTBOX', payload: { id: activeTextBoxId, props: { content: editorRef.current.innerHTML } } });
+                                    }
+                                }, 0);
+                            }}
+                            editorRef={editorRef}
+                        />
+                    )}
+                    {activeShape && (
+                        <FloatingShapeToolbar
+                            shape={activeShape}
+                            onStyleChange={(newStyles) => dispatch({ type: 'UPDATE_SHAPE', payload: { id: activeShape.id, props: newStyles } })}
+                        />
+                    )}
+                    {activeImage && (
+                        <FloatingImageToolbar
+                            image={activeImage}
+                            onUpdate={(props) => dispatch({ type: 'UPDATE_IMAGE', payload: { id: activeImage.id, props } })}
+                        />
+                    )}
+                    {viewMode === 'editor' ? (
+                    <>
+                    <div 
+                        ref={mainContainerRef} 
+                        className="flex-1 overflow-auto bg-secondary p-4 md:p-8"
+                        style={{cursor: getCursor()}}
+                    >
+                        <div className="flex flex-col items-center">
+                        {pageInfos.map((pageInfo, index) => (
+                            <div
+                            key={pageInfo.pageNumber}
+                            className="mb-4 relative"
+                            id={`page-container-${index + 1}`}
+                            >
+                            <PdfPage
+                                pdfDoc={pdfDoc}
+                                pageInfo={pageInfo}
+                                isDrawingMode={isDrawingMode}
+                                isManipulatingObject={isManipulatingObject}
+                            >
+                                
+                                    {images.filter(img => img.pageIndex === index).map(img => (
+                                        <DraggableImage
+                                        key={img.id}
+                                        image={img}
                                         scale={scale}
-                                        onUpdate={(id, props) => dispatch({ type: 'UPDATE_TEXTBOX', payload: { id, props }})}
-                                        onSelect={() => dispatch({ type: 'SET_ACTIVE_TEXTBOX', payload: tb.id })}
-                                        onDelete={(id) => dispatch({ type: 'DELETE_TEXTBOX', payload: id })}
-                                        isActive={tb.id === activeTextBoxId}
-                                        editorRef={tb.id === activeTextBoxId ? editorRef : undefined}
-                                    />
-                                ))}
-                                {drawingShape && drawingShape.pageIndex === index && (
-                                   <DraggableShape shape={drawingShape} scale={scale} onUpdate={()=>{}} onSelect={()=>{}} onDelete={()=>{}} isActive={false} />
-                                )}
-                          </PdfPage>
+                                        onUpdate={(id, props) => dispatch({ type: 'UPDATE_IMAGE', payload: { id, props } })}
+                                        onSelect={() => dispatch({ type: 'SET_ACTIVE_IMAGE', payload: img.id })}
+                                        onDelete={(id) => dispatch({ type: 'DELETE_IMAGE', payload: id })}
+                                        isActive={img.id === activeImageId}
+                                        />
+                                    ))}
+                                    {shapes.filter(s => s.pageIndex === index).map(s => (
+                                        <DraggableShape
+                                        key={s.id}
+                                        shape={s}
+                                        scale={scale}
+                                        onUpdate={(id, props) => dispatch({ type: 'UPDATE_SHAPE', payload: { id, props } })}
+                                        onSelect={() => dispatch({ type: 'SET_ACTIVE_SHAPE', payload: s.id })}
+                                        onDelete={(id) => dispatch({ type: 'DELETE_SHAPE', payload: id })}
+                                        isActive={s.id === activeShapeId}
+                                        />
+                                    ))}
+                                    {textBoxes.filter(tb => tb.pageIndex === index).map(tb => (
+                                        <DraggableTextBox
+                                            key={tb.id}
+                                            textBox={tb}
+                                            scale={scale}
+                                            onUpdate={(id, props) => dispatch({ type: 'UPDATE_TEXTBOX', payload: { id, props }})}
+                                            onSelect={() => dispatch({ type: 'SET_ACTIVE_TEXTBOX', payload: tb.id })}
+                                            onDelete={(id) => dispatch({ type: 'DELETE_TEXTBOX', payload: id })}
+                                            isActive={tb.id === activeTextBoxId}
+                                            editorRef={tb.id === activeTextBoxId ? editorRef : undefined}
+                                        />
+                                    ))}
+                                    {drawingShape && drawingShape.pageIndex === index && (
+                                    <DraggableShape shape={drawingShape} scale={scale} onUpdate={()=>{}} onSelect={()=>{}} onDelete={()=>{}} isActive={false} />
+                                    )}
+                            </PdfPage>
+                            </div>
+                        ))}
                         </div>
-                      ))}
                     </div>
-                  </div>
-                   <PaginationControls
-                      currentPage={activePageIndex + 1}
-                      totalPages={pageInfos.length}
-                      onPageChange={(page) => handleThumbnailClick(page - 1)}
-                      scale={scale}
-                      onScaleChange={(s) => dispatch({ type: 'SET_SCALE', payload: s })}
-                   />
+                    <PaginationControls
+                        currentPage={activePageIndex + 1}
+                        totalPages={pageInfos.length}
+                        onPageChange={(page) => handleThumbnailClick(page - 1)}
+                        scale={scale}
+                        onScaleChange={(s) => dispatch({ type: 'SET_SCALE', payload: s })}
+                    />
+                    </>
+                    ) : (
+                        <ThumbnailGrid
+                            pdfDoc={pdfDoc}
+                            pageInfos={pageInfos}
+                            onThumbnailClick={handleThumbnailClick}
+                            onPageInfoChange={handlePageInfoChange}
+                            onRotatePage={handleRotatePage}
+                            selectedPages={selectedPages}
+                            onTogglePageSelection={(index) => dispatch({ type: 'TOGGLE_PAGE_SELECTION', payload: index })}
+                        />
+                    )}
                 </>
                 ) : (
-                    <ThumbnailGrid
-                        pdfDoc={pdfDoc}
-                        pageInfos={pageInfos}
-                        onThumbnailClick={handleThumbnailClick}
-                        onPageInfoChange={handlePageInfoChange}
-                        onRotatePage={handleRotatePage}
-                        selectedPages={selectedPages}
-                        onTogglePageSelection={(index) => dispatch({ type: 'TOGGLE_PAGE_SELECTION', payload: index })}
-                    />
+                <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-secondary">
+                    {isLoading ? (
+                    <>
+                        <Loader2 className="h-12 w-12 animate-spin text-blue-600 mb-4" />
+                        <h2 className="text-2xl font-bold tracking-tight">Loading PDF...</h2>
+                        <p className="text-muted-foreground">Please wait while we process your document.</p>
+                    </>
+                    ) : (
+                    <>
+                        <UploadCloud className="h-16 w-16 text-muted-foreground mb-4" />
+                        <h2 className="text-2xl font-bold tracking-tight">Upload your PDF</h2>
+                        <p className="text-muted-foreground max-w-sm mx-auto mt-2">
+                        Click the 'Upload' button to get started. Open, view, and rotate your documents with ease.
+                        </p>
+                    </>
+                    )}
+                </div>
                 )}
-              </>
-            ) : (
-              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-secondary">
-                {isLoading ? (
-                  <>
-                    <Loader2 className="h-12 w-12 animate-spin text-blue-600 mb-4" />
-                    <h2 className="text-2xl font-bold tracking-tight">Loading PDF...</h2>
-                    <p className="text-muted-foreground">Please wait while we process your document.</p>
-                  </>
-                ) : (
-                  <>
-                    <UploadCloud className="h-16 w-16 text-muted-foreground mb-4" />
-                    <h2 className="text-2xl font-bold tracking-tight">Upload your PDF</h2>
-                    <p className="text-muted-foreground max-w-sm mx-auto mt-2">
-                      Click the 'Upload' button to get started. Open, view, and rotate your documents with ease.
-                    </p>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-        </main>
-      </div>
-    </div>
+            </div>
+            </main>
+        </div>
+        </div>
+    </EditorContext.Provider>
   );
 }

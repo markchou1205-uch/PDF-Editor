@@ -2,31 +2,21 @@
 "use client";
 
 import * as React from "react";
-import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy, type TextContent, type PDFJSStatic } from "pdfjs-dist";
+import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy, type TextContent } from "pdfjs-dist";
 import type { PageInfo } from "../types";
 import { Loader2 } from "lucide-react";
 import { useInView } from "react-intersection-observer";
 import { cn } from "@/lib/utils";
+import { EditorContext } from '../page';
 
-interface PdfPageProps {
-  pdfjs: PDFJSStatic;
-  pdfDoc: PDFDocumentProxy;
-  pageInfo: PageInfo;
-  scale: number;
-  isDrawingMode: boolean;
-  isManipulatingObject: boolean;
-  onPageMouseDown: (pageIndex: number, x: number, y: number) => void;
-  onPageMouseMove: (pageIndex: number, x: number, y: number) => void;
-  onPageMouseUp: (pageIndex: number) => void;
-}
 
-function TextLayer({ pdfjs, textContent, isInteractive, viewport }: {pdfjs: PDFJSStatic, textContent: TextContent | null, isInteractive: boolean, viewport: any}) {
+function TextLayer({ textContent, isInteractive, viewport, scale }: {textContent: TextContent | null, isInteractive: boolean, viewport: any, scale: number}) {
     if (!textContent || !viewport) return null;
-
+    const { pdfjs } = React.useContext(EditorContext);
     const textLayerRef = React.useRef<HTMLDivElement>(null);
 
     React.useEffect(() => {
-        if (!textLayerRef.current) return;
+        if (!textLayerRef.current || !pdfjs) return;
     
         textLayerRef.current.innerHTML = ''; 
     
@@ -71,18 +61,23 @@ function TextLayer({ pdfjs, textContent, isInteractive, viewport }: {pdfjs: PDFJ
     )
 }
 
+interface PdfPageProps {
+  pdfDoc: PDFDocumentProxy;
+  pageInfo: PageInfo;
+  isDrawingMode: boolean;
+  isManipulatingObject: boolean;
+}
+
+
 export function PdfPage({ 
-    pdfjs,
     pdfDoc, 
     pageInfo, 
-    scale, 
     isDrawingMode,
     isManipulatingObject,
-    onPageMouseDown, 
-    onPageMouseMove, 
-    onPageMouseUp, 
     children 
 }: React.PropsWithChildren<PdfPageProps>) {
+  const { state, dispatch, pdfjs } = React.useContext(EditorContext);
+  const { scale } = state;
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const pageContainerRef = React.useRef<HTMLDivElement>(null);
   const [isRendering, setIsRendering] = React.useState(false);
@@ -184,18 +179,26 @@ export function PdfPage({
 
       if (!isDrawingMode) return;
       const {x, y} = getCoordsFromEvent(e);
-      onPageMouseDown(pageInfo.pageNumber - 1, x / scale, y / scale);
+      const pageIndex = pageInfo.pageNumber - 1;
+
+      if (state.editorMode === 'text') {
+        dispatch({ type: 'ADD_TEXTBOX', payload: { pageIndex, x: x/scale, y: y/scale } });
+      } else if (state.editorMode === 'shape' && state.drawingShape) {
+        dispatch({ type: 'START_DRAWING_SHAPE', payload: { pageIndex, x: x/scale, y: y/scale } });
+      } else if (state.editorMode === 'image' && state.pendingImage) {
+        dispatch({ type: 'ADD_IMAGE', payload: { pageIndex, x: x/scale, y: y/scale } });
+      }
   }
 
   const handleMouseMove = (e: React.MouseEvent) => {
-      if (!isDrawingMode) return;
+      if (!isDrawingMode || !state.isDrawing) return;
       const {x, y} = getCoordsFromEvent(e);
-      onPageMouseMove(pageInfo.pageNumber - 1, x / scale, y / scale);
+      dispatch({ type: 'UPDATE_DRAWING_SHAPE', payload: { x: x/scale, y: y/scale } });
   }
   
   const handleMouseUp = (e: React.MouseEvent) => {
-      if (!isDrawingMode) return;
-      onPageMouseUp(pageInfo.pageNumber - 1);
+      if (!isDrawingMode || !state.isDrawing) return;
+      dispatch({ type: 'FINISH_DRAWING_SHAPE' });
   }
 
   return (
@@ -228,10 +231,10 @@ export function PdfPage({
           />
           
           <TextLayer 
-            pdfjs={pdfjs}
             textContent={textContent} 
             isInteractive={!isDrawingMode && !isManipulatingObject}
             viewport={viewport}
+            scale={scale}
           />
           
            <div className="absolute top-0 left-0 w-full h-full z-20 pointer-events-none">
