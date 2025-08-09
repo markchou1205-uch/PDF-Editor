@@ -341,7 +341,10 @@ export default function EditPdfPage() {
 
     try {
       const arrayBuffer = await file.arrayBuffer();
-      const doc = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+      const doc = await pdfjs.getDocument({ 
+          data: arrayBuffer,
+          fontExtraProperties: true,
+       }).promise;
       const infos = await extractPageInfos(doc);
       dispatch({ type: 'SET_PDF', payload: { doc, infos, file } });
       const proxies = await Promise.all(Array.from({length: doc.numPages}, (_, i) => doc.getPage(i + 1)))
@@ -559,7 +562,7 @@ export default function EditPdfPage() {
                                             rotation: pageInfo.rotation,
                                         }}
                                     >
-                                        <div className="absolute top-0 left-0 w-full h-full pointer-events-none">
+                                        <div className="annotationLayer">
                                             {drawingShape && drawingShape.pageIndex === index && (
                                             <DraggableShape shape={drawingShape} scale={scale} onUpdate={()=>{}} onSelect={()=>{}} onDelete={()=>{}} isActive={false} />
                                             )}

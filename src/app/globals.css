@@ -74,7 +74,7 @@ body {
   contain: layout paint size;
   box-shadow: 0 0 10px rgba(0,0,0,0.1);
 }
-.canvasLayer, .annotationLayer, .textLayer {
+.canvasLayer, .textLayer, .annotationLayer {
   position: absolute;
   inset: 0;
 }
@@ -83,7 +83,8 @@ body {
 }
 .textLayer { 
   z-index: 20;
-  user-select: text;
+  pointer-events: auto !important;
+  user-select: text !important;
 }
 .annotationLayer {
     z-index: 30;
@@ -96,24 +97,25 @@ body {
 .textLayer > span, .textLayer > div {
   position: absolute !important;
   white-space: pre !important;
-  transform-origin: 0% 0% !important;
+  transform-origin: 0 0 !important;
+  line-height: 1 !important;
 }
 
-/* 止血：鎖定 TextLayer 不受外部排版影響 */
-.textLayer { color: red !important; opacity: 1 !important; z-index: 20; }
+/* Emergency fix: Lock TextLayer from external layout influences */
+.textLayer { 
+  color: initial !important; 
+  opacity: 1 !important; 
+}
 .textLayer, .textLayer * {
   writing-mode: horizontal-tb !important;
   text-orientation: mixed !important;
   font-stretch: normal !important;
   font-kerning: auto !important;
   letter-spacing: normal !important;
-  line-height: normal !important;
   -webkit-text-size-adjust: none !important;
+  user-select: text !important;
 }
 .textLayer > div, .textLayer > span {
-  position: absolute !important;
-  transform-origin: 0 0 !important;
-  white-space: pre !important;
   width: auto !important;
   height: auto !important;
 }

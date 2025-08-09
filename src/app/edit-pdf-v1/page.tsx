@@ -619,7 +619,7 @@ export default function EditPdfPage() {
                             pageInfo={pageInfo}
                             scale={scale}
                           >
-                           <div className="absolute top-0 left-0 w-full h-full pointer-events-none">
+                           <div className="annotationLayer">
                                 {drawingShape && drawingShape.pageIndex === index && (
                                    <DraggableShape shape={drawingShape} scale={scale} onUpdate={()=>{}} onSelect={()=>{}} onDelete={()=>{}} isActive={false} />
                                 )}

@@ -2,9 +2,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { PDFPageProxy, RenderTask } from 'pdfjs-dist/types/src/display/api';
-
-const textContentCache = new WeakMap<PDFPageProxy, Promise<any>>();
+import type { PDFPageProxy, RenderTask, TextContent } from 'pdfjs-dist/types/src/display/api';
+import type { PageViewport } from "pdfjs-dist/types/src/display/display_utils";
 
 export type UsePdfPageOpts = {
   enabled?: boolean;
@@ -15,13 +14,6 @@ export type UsePdfPageOpts = {
   disableCombineTextItems?: boolean;
 };
   
-function debugTextLayer(root: HTMLElement) {
-    const divs = root.querySelectorAll('div[style*="transform"]');
-    if (root.children.length > 0 && divs.length === 0) {
-      console.error('[TL CHECK] No text divs with transform were found, which means renderTextLayer is still not receiving the correct source.');
-    }
-  }
-
 export function usePdfPage(
   page: PDFPageProxy | null,
   options: UsePdfPageOpts = {}
@@ -31,6 +23,7 @@ export function usePdfPage(
     maxDpr = 2,
     rotation = 0,
     scale = 1,
+    disableCombineTextItems = true
   } = options;
 
   const [status, setStatus] = useState<"idle"|"rendering"|"done"|"error">("idle");
@@ -57,10 +50,10 @@ export function usePdfPage(
 
     const ctx = canvasEl.getContext('2d')!;
     const outputScale = dpr;
-    canvasEl.width = Math.floor(viewport.width * outputScale);
-    canvasEl.height = Math.floor(viewport.height * outputScale);
-    canvasEl.style.width = `${viewport.width}px`;
-    canvasEl.style.height = `${viewport.height}px`;
+    canvasEl.width = Math.floor(viewport.width);
+    canvasEl.height = Math.floor(viewport.height);
+    canvasEl.style.width = `${viewport.width / dpr}px`;
+    canvasEl.style.height = `${viewport.height / dpr}px`;
 
     renderTaskRef.current?.cancel();
     renderTaskRef.current = null;
@@ -69,7 +62,6 @@ export function usePdfPage(
         const renderContext = {
           canvasContext: ctx,
           viewport,
-          transform: [outputScale, 0, 0, outputScale, 0, 0],
         };
         const task = page.render(renderContext);
         renderTaskRef.current = task;
@@ -89,17 +81,9 @@ useEffect(() => {
 
     (async () => {
         try {
-            if (cancelled) return;
-
-            let tcPromise = textContentCache.get(page);
-            if (!tcPromise) {
-              tcPromise = page.getTextContent({ disableCombineTextItems: true });
-              textContentCache.set(page, tcPromise);
-            }
+            const textContent = await page.getTextContent({ disableCombineTextItems });
             
-            const textContent = await tcPromise;
-
-            if (cancelled) return;
+            if (cancelled || verRef.current !== ver) return;
 
             textLayerEl.innerHTML = '';
             
@@ -146,13 +130,14 @@ export function PdfPageView(props: {
 
   const w = viewport?.width ?? 0;
   const h = viewport?.height ?? 0;
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
 
   return (
     <div
       className={className ?? "page"}
       style={{ 
-        width: w, 
-        height: h, 
+        width: w / dpr, 
+        height: h / dpr, 
         position: 'relative',
         ['--scale-factor' as any]: viewport?.scale ?? 1,
       }}
@@ -160,7 +145,7 @@ export function PdfPageView(props: {
     >
       <canvas ref={canvasRef} className="canvasLayer" />
       <div ref={textRef} className="textLayer" />
-      <div className="annotationLayer">{children}</div>
+      {children}
     </div>
   );
 }
