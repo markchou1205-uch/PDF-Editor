@@ -9,22 +9,42 @@ import {
   MousePointer,
   Type,
   Pencil,
-  Square,
   Image as ImageIcon,
   ChevronDown,
   RotateCw,
   LayoutGrid,
   Sidebar,
+  Minus,
+  ArrowRight,
+  Triangle,
+  Circle,
+  Square as SquareIcon,
 } from 'lucide-react';
+import type { EditorMode } from '../page';
+import { cn } from '@/lib/utils';
+import type { Shape } from '../types';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
 interface EditorToolbarProps {
     onRotate: () => void;
     canRotate: boolean;
     viewMode: 'editor' | 'thumbnail';
     onViewModeChange: (mode: 'editor' | 'thumbnail') => void;
+    editorMode: EditorMode;
+    onEditorModeChange: (mode: EditorMode, shapeType?: Shape['type']) => void;
 }
 
-export function EditorToolbar({ onRotate, canRotate, viewMode, onViewModeChange }: EditorToolbarProps) {
+export function EditorToolbar({
+  onRotate,
+  canRotate,
+  viewMode,
+  onViewModeChange,
+  editorMode,
+  onEditorModeChange
+}: EditorToolbarProps) {
+    
+    const setMode = (mode: EditorMode, shapeType?: Shape['type']) => () => onEditorModeChange(mode, shapeType);
+
   return (
     <div className="bg-white border-b p-2 flex items-center justify-between gap-4 z-10 px-4">
         <div className="flex items-center gap-4">
@@ -38,27 +58,50 @@ export function EditorToolbar({ onRotate, canRotate, viewMode, onViewModeChange 
                 </TabsList>
             </Tabs>
             <div className="flex items-center gap-1">
-                <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600">
+                <Button variant="ghost" size="icon" className={cn("h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600", editorMode === 'pan' && 'bg-blue-600 text-white hover:bg-blue-700')} onClick={setMode('pan')}>
                     <Hand className="h-5 w-5" />
                 </Button>
-                <Button variant="ghost" size="icon" className="h-9 w-9 text-white bg-blue-600 hover:bg-blue-700">
+                <Button variant="ghost" size="icon" className={cn("h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600", editorMode === 'select' && 'bg-blue-600 text-white hover:bg-blue-700')} onClick={setMode('select')}>
                     <MousePointer className="h-5 w-5" />
                 </Button>
-                <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600">
+                <Button variant="ghost" size="icon" className={cn("h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600", editorMode === 'text' && 'bg-blue-600 text-white hover:bg-blue-700')} onClick={setMode('text')}>
                     <Type className="h-5 w-5" />
                 </Button>
                 <div className="flex items-center">
-                    <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600 rounded-r-none">
+                    <Button variant="ghost" size="icon" className={cn("h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600", editorMode === 'shape' && 'bg-blue-600 text-white hover:bg-blue-700')} onClick={setMode('shape', 'freehand')}>
                         <Pencil className="h-5 w-5" />
-                    </Button>
-                    <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600 rounded-l-none -ml-px px-1.5">
-                        <ChevronDown className="h-5 w-5" />
                     </Button>
                 </div>
                 <div className="flex items-center">
-                    <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600 rounded-r-none">
-                        <Square className="h-5 w-5" />
-                    </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600 rounded-r-none">
+                            <SquareIcon className="h-5 w-5" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent>
+                          <DropdownMenuItem onClick={setMode('shape', 'line')}>
+                              <Minus className="mr-2 h-4 w-4" />
+                              <span>Line</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={setMode('shape', 'arrow')}>
+                              <ArrowRight className="mr-2 h-4 w-4" />
+                              <span>Arrow</span>
+                          </DropdownMenuItem>
+                           <DropdownMenuItem onClick={setMode('shape', 'rectangle')}>
+                              <SquareIcon className="mr-2 h-4 w-4" />
+                              <span>Rectangle</span>
+                          </DropdownMenuItem>
+                           <DropdownMenuItem onClick={setMode('shape', 'triangle')}>
+                              <Triangle className="mr-2 h-4 w-4" />
+                              <span>Triangle</span>
+                          </DropdownMenuItem>
+                           <DropdownMenuItem onClick={setMode('shape', 'circle')}>
+                              <Circle className="mr-2 h-4 w-4" />
+                              <span>Circle</span>
+                          </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                     <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600 rounded-l-none -ml-px px-1.5">
                         <ChevronDown className="h-5 w-5" />
                     </Button>

@@ -132,7 +132,7 @@ function Thumbnail({
                     )}
                 </div>
             </button>
-            <div className="absolute top-2 left-2 z-10" onClick={(e) => { e.stopPropagation(); onToggleSelection(); }}>
+             <div className="absolute top-2 left-2 z-10" onClick={(e) => { e.stopPropagation(); onToggleSelection(); }}>
                 <Checkbox checked={isSelected} className="h-5 w-5 bg-white" />
             </div>
             <div className="absolute bottom-2 left-1/2 -translate-x-1/2 hidden group-hover:flex gap-1">

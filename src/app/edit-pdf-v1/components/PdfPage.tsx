@@ -6,14 +6,16 @@ import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy } from "pdfjs
 import type { PageInfo } from "../types";
 import { Loader2 } from "lucide-react";
 import { useInView } from "react-intersection-observer";
+import { cn } from "@/lib/utils";
 
 interface PdfPageProps {
   pdfDoc: PDFDocumentProxy;
   pageInfo: PageInfo;
   scale: number;
+  children: React.ReactNode;
 }
 
-export function PdfPage({ pdfDoc, pageInfo, scale }: PdfPageProps) {
+export function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const [isRendering, setIsRendering] = React.useState(false);
   const [hasBeenRendered, setHasBeenRendered] = React.useState(false);
@@ -96,15 +98,7 @@ export function PdfPage({ pdfDoc, pageInfo, scale }: PdfPageProps) {
   
   React.useEffect(() => {
     setHasBeenRendered(false);
-  }, [scale]);
-
-  React.useEffect(() => {
-    // This effect intentionally left blank.
-    // It prevents re-rendering when only rotation changes,
-    // as rotation is handled purely by CSS transform.
-    // The dependency array includes `rotation` to acknowledge the dependency
-    // without triggering side effects.
-  }, [rotation]);
+  }, [scale, rotation]);
 
 
   const isRotated = pageInfo.rotation % 180 !== 0;
@@ -117,7 +111,7 @@ export function PdfPage({ pdfDoc, pageInfo, scale }: PdfPageProps) {
   const displayHeight = originalHeight * scale;
 
   const containerWidth = isRotated ? displayHeight : displayWidth;
-  const containerHeight = isRotated ? displayWidth : displayHeight;
+  const containerHeight = isRotated ? displayHeight : displayHeight;
 
   return (
     <div 
@@ -140,7 +134,12 @@ export function PdfPage({ pdfDoc, pageInfo, scale }: PdfPageProps) {
             transformOrigin: 'center center',
           }}
         >
-          <canvas ref={canvasRef} className="rounded-sm" style={{ width: '100%', height: '100%' }} />
+          <canvas 
+            ref={canvasRef} 
+            className="rounded-sm" 
+            style={{ width: '100%', height: '100%'}} 
+          />
+          {children}
         </div>
       {(isRendering || !hasBeenRendered) && (
           <div className="absolute inset-0 bg-white/50 flex items-center justify-center">
