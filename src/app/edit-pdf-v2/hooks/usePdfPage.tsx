@@ -115,7 +115,7 @@ export function usePdfPage(
       renderTaskRef.current?.cancel();
       renderTaskRef.current = null;
     };
-  }, [enabled, page, viewport, canvasEl, dpr]);
+  }, [enabled, page, viewport?.width, viewport?.height, viewport?.rotation, canvasEl, dpr]);
 
   // TextLayer render
   useEffect(() => {
@@ -161,7 +161,7 @@ export function usePdfPage(
 
     const id = requestAnimationFrame(run);
     return () => { cancelled = true; cancelAnimationFrame(id); };
-  }, [enabled, page, viewport, textLayerEl, textColor, baselineEm, disableCombineTextItems]);
+  }, [enabled, page, viewport?.width, viewport?.height, viewport?.rotation, textLayerEl, textColor, baselineEm, disableCombineTextItems]);
 
   return { status, baselinePx, dpr };
 }
