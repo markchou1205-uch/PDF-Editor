@@ -162,9 +162,10 @@ useEffect(() => {
                 textContentSource: textContent,
                 container: textLayerEl,
                 viewport,
-                textDivs: [], 
+                // textDivs is deprecated and not used.
             });
             
+            // renderTextLayer returns a promise that is resolved when rendering is done.
             await task.promise;
             if (cancelled || verRef.current !== ver) return;
 
@@ -333,3 +334,4 @@ function dumpFirstTextNode(textLayerEl: HTMLElement) {
     }
     console.groupEnd();
 }
+
