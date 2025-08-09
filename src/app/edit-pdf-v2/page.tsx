@@ -392,7 +392,7 @@ export default function EditPdfPage() {
             isClickOnObject = true;
             break;
         }
-        if (target.closest('.text-layer')) { // If click is inside text layer, let it be handled for selection
+        if (target.closest('.text-layer span')) { // If click is inside text layer, let it be handled for selection
             isClickOnObject = true;
             break;
         }
@@ -552,10 +552,7 @@ export default function EditPdfPage() {
                             id={`page-container-${index + 1}`}
                             >
                             <PdfPage
-                                pdfDoc={pdfDoc}
                                 pageInfo={pageInfo}
-                                isDrawingMode={isDrawingMode}
-                                isManipulatingObject={isManipulatingObject}
                             >
                                 
                                     {images.filter(img => img.pageIndex === index).map(img => (

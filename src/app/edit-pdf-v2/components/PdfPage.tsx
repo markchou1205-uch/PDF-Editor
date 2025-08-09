@@ -10,74 +10,56 @@ import { cn } from "@/lib/utils";
 import { EditorContext } from '../page';
 
 
-function TextLayer({ textContent, isInteractive, viewport, scale }: {textContent: TextContent | null, isInteractive: boolean, viewport: any, scale: number}) {
-    if (!textContent || !viewport) return null;
-    const { pdfjs } = React.useContext(EditorContext);
-    const textLayerRef = React.useRef<HTMLDivElement>(null);
+function TextLayer({ textContent, viewport }: {textContent: TextContent | null, viewport: any}) {
+    const { state: { editorMode, activeShapeId, activeTextBoxId, activeImageId }, pdfjs } = React.useContext(EditorContext);
+    if (!textContent || !viewport || !pdfjs) return null;
 
-    React.useEffect(() => {
-        if (!textLayerRef.current || !pdfjs) return;
-    
-        textLayerRef.current.innerHTML = ''; 
-    
-        const textLayerDiv = textLayerRef.current;
-        const textItems = textContent.items;
-        const textStyles = textContent.styles;
-    
-        textItems.forEach((item: any) => {
-            let tx = pdfjs.Util.transform(viewport.transform, item.transform);
-    
-            const style = textStyles[item.fontName];
-            const textDiv = document.createElement('span');
-    
-            textDiv.style.fontFamily = style.fontFamily;
-            textDiv.style.transform = `matrix(${tx.join(',')})`;
-            textDiv.style.fontSize = `${Math.sqrt(tx[2] * tx[2] + tx[3] * tx[3])}px`;
-            const color = item.color || [0,0,0];
-            textDiv.style.color = `rgb(${color[0]}, ${color[1]}, ${color[2]})`;
-            textDiv.style.left = `${tx[4]}px`;
-            textDiv.style.top = `${tx[5]}px`;
-            textDiv.style.position = 'absolute';
-            textDiv.style.whiteSpace = 'pre';
-            textDiv.style.pointerEvents = 'auto';
-            textDiv.style.userSelect = 'text';
-            textDiv.style.transformOrigin = '0% 0%';
-            
-            textDiv.textContent = item.str;
-            textLayerDiv.appendChild(textDiv);
-        });
-    
-      }, [textContent, viewport, pdfjs]);
+    const isInteractive = editorMode === 'select' && !activeShapeId && !activeTextBoxId && !activeImageId;
 
+    const { items, styles } = textContent;
 
     return (
-        <div 
-            ref={textLayerRef}
-            className={cn(
+        <div className={cn(
             "absolute top-0 left-0 w-full h-full text-layer", 
             !isInteractive && "pointer-events-none"
         )}>
+            {items.map((item: any, idx) => {
+                const style = styles[item.fontName];
+                let tx = pdfjs.Util.transform(viewport.transform, item.transform);
+
+                const defaultColor = [0, 0, 0];
+                const color = item.color ? pdfjs.Util.makeCssRgb(item.color[0], item.color[1], item.color[2]) : pdfjs.Util.makeCssRgb(defaultColor[0], defaultColor[1], defaultColor[2]);
+
+                const textStyle: React.CSSProperties = {
+                    fontFamily: style?.fontFamily || 'sans-serif',
+                    transform: `matrix(${tx.join(',')})`,
+                    fontSize: `${Math.sqrt(tx[2] * tx[2] + tx[3] * tx[3])}px`,
+                    color: color,
+                    left: `${tx[4]}px`,
+                    top: `${tx[5]}px`,
+                    position: 'absolute',
+                    whiteSpace: 'pre',
+                    pointerEvents: 'auto',
+                    userSelect: 'text',
+                    transformOrigin: '0% 0%',
+                };
+                return <span style={textStyle} key={idx}>{item.str}</span>
+            })}
         </div>
     )
 }
 
 interface PdfPageProps {
-  pdfDoc: PDFDocumentProxy;
   pageInfo: PageInfo;
-  isDrawingMode: boolean;
-  isManipulatingObject: boolean;
 }
 
 
 export function PdfPage({ 
-    pdfDoc, 
     pageInfo, 
-    isDrawingMode,
-    isManipulatingObject,
     children 
 }: React.PropsWithChildren<PdfPageProps>) {
   const { state, dispatch, pdfjs } = React.useContext(EditorContext);
-  const { scale } = state;
+  const { scale, pdfDoc } = state;
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const pageContainerRef = React.useRef<HTMLDivElement>(null);
   const [isRendering, setIsRendering] = React.useState(false);
@@ -97,7 +79,7 @@ export function PdfPage({
     let isCancelled = false;
     let pageProxy: PDFPageProxy | null = null;
     
-    if (inView) {
+    if (inView && pdfDoc) {
       const renderPage = async () => {
         setIsRendering(true);
         setTextContent(null);
@@ -163,7 +145,9 @@ export function PdfPage({
   const displayHeight = originalHeight * scale;
 
   const containerWidth = isRotated ? displayHeight : displayWidth;
-  const containerHeight = isRotated ? displayHeight : displayHeight;
+  const containerHeight = isRotated ? displayWidth : displayHeight;
+
+  const isDrawingMode = state.editorMode === 'shape' || (state.editorMode === 'image' && !!state.pendingImage) || state.editorMode === 'text';
   
   const getCoordsFromEvent = (e: React.MouseEvent) => {
       if (!pageContainerRef.current) return {x: 0, y: 0};
@@ -176,6 +160,7 @@ export function PdfPage({
   const handleMouseDown = (e: React.MouseEvent) => {
       const target = e.target as HTMLElement;
       if (target.dataset.resize || target.dataset.draggableShape || target.dataset.draggableImage || target.dataset.draggableTextbox) return;
+      if (target.closest('.text-layer span')) return;
 
       if (!isDrawingMode) return;
       const {x, y} = getCoordsFromEvent(e);
@@ -231,10 +216,8 @@ export function PdfPage({
           />
           
           <TextLayer 
-            textContent={textContent} 
-            isInteractive={!isDrawingMode && !isManipulatingObject}
+            textContent={textContent}
             viewport={viewport}
-            scale={scale}
           />
           
            <div className="absolute top-0 left-0 w-full h-full z-20 pointer-events-none">
@@ -250,7 +233,7 @@ export function PdfPage({
             />
         </div>
 
-      {isRendering && (
+      {(isRendering && !textContent) && (
           <div className="absolute inset-0 bg-white/50 flex items-center justify-center z-40">
             <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
           </div>
