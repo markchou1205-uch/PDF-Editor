@@ -101,6 +101,7 @@ export function PdfPage({
 
   React.useEffect(() => {
     let isCancelled = false;
+    let pageProxy: PDFPageProxy | null = null;
 
     const needsReRender = lastRendered.current.scale !== scale || lastRendered.current.rotation !== rotation;
     if (needsReRender) {
@@ -112,7 +113,6 @@ export function PdfPage({
 
     const renderPage = async () => {
       setIsRendering(true);
-      let pageProxy: PDFPageProxy | null = null;
       try {
         pageProxy = await pdfDoc.getPage(pageNumber);
         if (isCancelled) return;
@@ -152,25 +152,22 @@ export function PdfPage({
         if (error.name !== 'RenderingCancelledException') {
             console.error(`Failed to render page ${pageNumber}`, error);
         }
-      } finally {
-        if (pageProxy) pageProxy.cleanup();
-        if (isCancelled) {
-          renderTaskRef.current?.cancel();
-          renderTaskRef.current = null;
-        }
-      }
+      } 
     };
 
     renderPage();
 
     return () => {
       isCancelled = true;
+      if (pageProxy) {
+        pageProxy.cleanup();
+      }
       if (renderTaskRef.current) {
         renderTaskRef.current.cancel();
         renderTaskRef.current = null;
       }
     };
-  }, [inView, hasBeenRendered, pdfDoc, pageNumber, scale, rotation]);
+  }, [inView, pdfDoc, pageNumber, scale, rotation, hasBeenRendered]);
 
   const isRotated = pageInfo.rotation % 180 !== 0;
   
@@ -275,5 +272,3 @@ export function PdfPage({
     </div>
   );
 }
-
-    
