@@ -3,8 +3,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PDFPageProxy, PageViewport, RenderTask, TextContent } from 'pdfjs-dist/types/src/display/api';
+import { TextContentWithStyles } from "../types";
 
-const textContentCache = new WeakMap<PDFPageProxy, Promise<TextContent>>();
+
+const textContentCache = new WeakMap<PDFPageProxy, Promise<TextContentWithStyles>>();
 
 function median(a: number[]) {
   const b = a.slice().sort((x, y) => x - y);
@@ -12,7 +14,7 @@ function median(a: number[]) {
   return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : 0;
 }
 
-function applyBaselineFix(el: HTMLElement, textContent: any, manualEm = 0.5) {
+function applyBaselineFix(el: HTMLElement, textContent: TextContentWithStyles, manualEm = 0.5) {
   let fixPx: number | null = null;
   const styles = textContent?.styles;
   if (styles && typeof styles === "object") {
@@ -94,9 +96,16 @@ export function usePdfPage(
       // @ts-ignore
       const task: RenderTask = page.render({ canvasContext: ctx, viewport });
       renderTaskRef.current = task;
-      task.promise.finally(() => {
-        if (versionRef.current === ver) renderTaskRef.current = null;
-      });
+      task.promise
+        .then(() => {
+             if (versionRef.current === ver) renderTaskRef.current = null;
+        })
+        .catch((err) => {
+            if (err?.name === 'RenderingCancelledException') {
+                return; // Suppress expected error
+            }
+            console.error("Canvas rendering error:", err);
+        });
     });
 
     return () => {
