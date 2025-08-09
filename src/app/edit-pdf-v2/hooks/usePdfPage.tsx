@@ -6,6 +6,7 @@ import type { PDFPageProxy, PageViewport, RenderTask } from 'pdfjs-dist/types/sr
 import type { TextContentWithStyles } from "../types";
 import { hardenTextLayer } from "../lib/harden-text-layer";
 
+
 const textContentCache = new WeakMap<PDFPageProxy, Promise<TextContentWithStyles>>();
 
 
@@ -83,6 +84,10 @@ export function usePdfPage(
         if (!enabled || !page || !viewport || !canvasEl) return;
         const ver = ++verRef.current;
 
+        if (options.debug) {
+          console.log(`[usePdfPage] Canvas Rendering page ${page.pageNumber}`, { rotation: viewport.rotation, scale: viewport.scale });
+        }
+
         const hud = options.debug ? mountHud(canvasEl) : () => {};
 
         const ctx = canvasEl.getContext('2d')!;
@@ -132,7 +137,10 @@ export function usePdfPage(
             host.style.setProperty('--scale-factor', String(viewport.scale));
         }
 
-        if (options.debug) (window as any).__vp_text = viewport;
+        if (options.debug) {
+          console.log(`[usePdfPage] TextLayer Rendering page ${page.pageNumber}`, { rotation: viewport.rotation, scale: viewport.scale });
+          (window as any).__vp_text = viewport;
+        }
 
         (async () => {
             try {
@@ -154,9 +162,9 @@ export function usePdfPage(
                 textLayerEl.innerHTML = '';
                 
                 const task = (window as any).pdfjsLib.renderTextLayer({
+                    textContent,
                     container: textLayerEl,
                     viewport,
-                    textContent,
                 });
                 
                 await task.promise;
