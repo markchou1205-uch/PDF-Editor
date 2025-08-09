@@ -74,14 +74,11 @@ export function usePdfPage(
 
   const dpr = useMemo(() => (typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, maxDpr) : 1), [maxDpr]);
   
-  const deps = [
-    enabled, page, canvasEl, textLayerEl, dpr,
-    viewport?.width, viewport?.height, viewport?.rotation
-  ];
-
   const verRef = useRef(0);
   const renderTaskRef = useRef<any>(null);
   
+  const deps = [enabled, page, canvasEl, textLayerEl, dpr, viewport?.width, viewport?.height, viewport?.rotation];
+
   // === Canvas 渲染 ===
   useEffect(() => {
     if (!enabled || !page || !viewport || !canvasEl) return;
@@ -141,20 +138,27 @@ export function usePdfPage(
 
     (async () => {
         try {
-            setStatus("rendering");
-            const cached = textContentCache.get(page) ??
-            page.getTextContent({ includeMarkedContent: true, disableCombineTextItems });
-            textContentCache.set(page, cached);
-            const textContent = await cached;
+            const src = page.streamTextContent
+                ? { textContentSource: { stream: page.streamTextContent({
+                        includeMarkedContent: true,
+                        disableCombineTextItems: options.disableCombineTextItems
+                    }) } }
+                : { textContent: await (textContentCache.get(page) ??
+                        page.getTextContent({
+                        includeMarkedContent: true,
+                        disableCombineTextItems: options.disableCombineTextItems
+                        })
+                    ).then(tc => (textContentCache.set(page, Promise.resolve(tc)), tc)) };
+
             if (cancelled || verRef.current !== ver) return;
 
             textLayerEl.innerHTML = '';
-        
+            
             const task = (window as any).pdfjsLib.renderTextLayer({
-                textContentSource: textContent,
                 container: textLayerEl,
                 viewport,
                 textDivs: [],
+                ...src,
             });
         
             await task.promise;
@@ -163,24 +167,24 @@ export function usePdfPage(
             dumpFirstTextNode(textLayerEl);
             hardenTextLayer(textLayerEl);
         
-            const applied = applyBaselineFix(textLayerEl, { textContent, manualEm: options.baselineEm ?? 0.5 });
+            const applied = applyBaselineFix(textLayerEl, { textContent: ('textContent' in src ? src.textContent : await src.textContentSource.stream.pipeThrough(new TextDecoderStream()).getReader().read().then(r => JSON.parse(r.value || '{}'))) , manualEm: options.baselineEm ?? 0.5 });
             setBaselinePx(applied);
             setStatus("done");
 
             if (options.debug) {
                 const sameRef = (window as any).__vp_canvas === viewport && (window as any).__vp_text === viewport;
                 if (!sameRef) {
-                  console.warn('[PDF DEBUG] Canvas and TextLayer are not using the same viewport object reference.');
+                  console.warn('[PDF DEBUG] Canvas 與 TextLayer 未共用同一個 viewport 物件引用。請確保同一變數傳兩邊。');
                 }
                 const info = sampleTextLayerInfo(textLayerEl);
                 if (info.count === 0) {
-                  console.error('[PDF DEBUG] TextLayer is empty: renderTextLayer may not have run or was cleared.');
+                  console.error('[PDF DEBUG] TextLayer 空白：renderTextLayer 可能沒跑或被清空。');
                 }
                 if (info.matrix === 'none' || !matHasRotation(info.matrix)) {
-                  console.warn('[PDF DEBUG] TextLayer child element transform is not a matrix or has no rotation component, it may not have been rendered with the latest viewport.', info.matrix);
+                  console.warn('[PDF DEBUG] TextLayer 子元素 transform 不是 matrix 或無旋轉分量，可能未用最新 viewport 渲染。', info.matrix);
                 }
                 if (!fontFaceInjected()) {
-                  console.warn('[PDF DEBUG] Fonts not injected (FontFace blob:false). Check CSP: font-src data: blob:; style-src \'unsafe-inline\' blob:; and ensure disableFontFace=false.');
+                  console.warn('[PDF DEBUG] 字型尚未注入 (FontFace blob:false)。請確認 CSP：font-src data: blob:; style-src \'unsafe-inline\' blob:; 並確保 disableFontFace=false。');
                 }
                 const hud = mountHud(textLayerEl);
                 hud({
@@ -311,7 +315,7 @@ function dumpFirstTextNode(textLayerEl: HTMLElement) {
       white_space: comp.whiteSpace,
     });
     if (/transform\s*:/.test(attr) && (comp.transform === 'none' || !comp.transform)) {
-      console.error('[TL SNAPSHOT] CSS rule is overriding transform (check for transform: none !important or all:* reset).');
+      console.error('[TL SNAPSHOT] CSS 規則覆蓋了 transform（檢查是否有 transform: none !important 或 all:* 重置）。');
     }
     console.groupEnd();
   }
