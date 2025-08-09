@@ -6,8 +6,7 @@ import type { PDFPageProxy, PageViewport, RenderTask } from 'pdfjs-dist/types/sr
 import type { TextContentWithStyles, TextContent } from "../types";
 import { hardenTextLayer } from "../lib/harden-text-layer";
 
-
-const textContentCache = new WeakMap<PDFPageProxy, Promise<TextContentWithStyles>>();
+const textContentCache = new WeakMap<PDFPageProxy, Promise<TextContent>>();
 
 function median(a: number[]) {
   const b = a.slice().sort((x, y) => x - y);
@@ -136,15 +135,16 @@ export function usePdfPage(
 
         (async () => {
             try {
-                const textContent = await (
-                    textContentCache.get(page) ?? 
-                    page.getTextContent({ 
-                      includeMarkedContent: false, 
-                      disableCombineTextItems: options.disableCombineTextItems 
-                    })
-                );
+                let textContentPromise = textContentCache.get(page);
+                if (!textContentPromise) {
+                    textContentPromise = page.getTextContent({
+                        includeMarkedContent: false,
+                        disableCombineTextItems: options.disableCombineTextItems,
+                    });
+                    textContentCache.set(page, textContentPromise);
+                }
 
-                textContentCache.set(page, Promise.resolve(textContent));
+                const textContent = await textContentPromise;
                 if (cancelled || verRef.current !== ver) return;
 
                 textLayerEl.innerHTML = '';
@@ -294,6 +294,14 @@ function sampleTextLayerInfo(textLayerEl: HTMLElement | null) {
   return { count: textLayerEl.children.length, matrix: cs?.transform || 'none' };
 }
 
+function countTransformedDivs(root: HTMLElement) {
+  const divs = root.querySelectorAll('div[style*="transform"]');
+  console.log('[TL CHECK] transformed text divs:', divs.length);
+  if (divs.length === 0) {
+    console.error('[TL CHECK] No text divs with transform were found, which means renderTextLayer is still not receiving the correct source.');
+  }
+}
+
 function dumpFirstTextNode(textLayerEl: HTMLElement) {
     const n = textLayerEl.querySelector<HTMLElement>('span,div');
     if (!n) {
@@ -316,14 +324,4 @@ function dumpFirstTextNode(textLayerEl: HTMLElement) {
     }
     console.groupEnd();
 }
-
-function countTransformedDivs(root: HTMLElement) {
-  const divs = root.querySelectorAll('div[style*="transform"]');
-  console.log('[TL CHECK] transformed text divs:', divs.length);
-  if (divs.length === 0) {
-    console.error('[TL CHECK] No text divs with transform were found, which means renderTextLayer is still not receiving the correct source.');
-  }
-}
-    
-
     
