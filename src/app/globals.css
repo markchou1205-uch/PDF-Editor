@@ -74,6 +74,10 @@ body {
   contain: layout paint size;
   box-shadow: 0 0 10px rgba(0,0,0,0.1);
 }
+.layer-group {
+    position: absolute;
+    inset: 0;
+}
 .canvasLayer, .textLayer, .annotationLayer {
   position: absolute;
   inset: 0;
