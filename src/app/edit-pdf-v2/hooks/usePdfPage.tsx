@@ -41,8 +41,6 @@ export function usePdfPage(
   const verRef = useRef(0);
   const renderTaskRef = useRef<RenderTask | null>(null);
 
-  const deps = [enabled, page, viewport];
-
   // === Canvas Rendering ===
   useEffect(() => {
     const canvasEl = canvasRef.current;
@@ -58,7 +56,7 @@ export function usePdfPage(
     renderTaskRef.current?.cancel();
     renderTaskRef.current = null;
     
-    ;(window as any).__vp_canvas = viewport;
+    (window as any).__vp_canvas = viewport;
     const raf = requestAnimationFrame(() => {
         const renderContext = {
           canvasContext: ctx,
@@ -71,75 +69,62 @@ export function usePdfPage(
         }).catch(() => {});
     });
     return () => { cancelAnimationFrame(raf); renderTaskRef.current?.cancel(); };
-}, deps);
+}, [enabled, page, viewport, dpr]);
 
 // === TextLayer Rendering ===
 useEffect(() => {
+    if (!enabled || !page || !viewport || !textRef.current) return;
+    let cancelled = false;
     const textLayerEl = textRef.current;
-    if (!enabled || !page || !viewport || !textLayerEl) return;
-    
-    console.log('viewport', viewport && { w: viewport.width, h: viewport.height, rot: viewport.rotation });
-    console.log('sameRef', (window as any).__vp_canvas === viewport && (window as any).__vp_text === viewport);
-    console.log('attached', document.body.contains(textLayerEl));
-
-    const ver = ++verRef.current;
-
-    const renderText = async () => {
-        try {
-            let src: any;
-            if (typeof page.streamTextContent === 'function') {
-              src = {
-                textContentSource: {
-                  stream: page.streamTextContent({
-                    includeMarkedContent: false,
-                    disableCombineTextItems: options.disableCombineTextItems,
-                  }),
-                },
-              };
-            } else {
-              const tc = await page.getTextContent({
-                includeMarkedContent: false,
-                disableCombineTextItems: options.disableCombineTextItems,
-              });
-              src = { textContent: tc };
-            }
-
-            const host = textLayerEl.parentElement as HTMLElement | null;
-            if (host) {
-              host.style.width  = `${Math.floor(viewport.width / dpr)}px`;
-              host.style.height = `${Math.floor(viewport.height / dpr)}px`;
-            }
-            
-            ;(window as any).__vp_text = viewport;
-            
-            textLayerEl.innerHTML = '';
-
-            const task = (window as any).pdfjsLib.renderTextLayer({
-              container: textLayerEl,
-              viewport,
-              ...src,
-            });
-
-            await task.promise;
-            
-            console.log('[POST] textLayer children =', textLayerEl.children.length);
-            if (textLayerEl.children.length === 0) {
-              console.error('[POST] renderTextLayer 完成但沒有節點 ➜ 請執行第 2、3 步偵錯');
-            } else {
-              hardenTextLayer(textLayerEl);
-            }
-
-        } catch (e: any) {
-            if (e?.name !== 'RenderingCancelledException' && e?.name !== 'AbortException') {
-                console.error("TextLayer rendering error:", e);
-                setStatus("error");
-            }
+  
+    // 容器尺寸先就位（旋轉90/270時很重要）
+    const host = textLayerEl.parentElement as HTMLElement | null;
+    if (host) {
+      host.style.width  = `${Math.floor(viewport.width / dpr)}px`;
+      host.style.height = `${Math.floor(viewport.height / dpr)}px`;
+    }
+  
+    (async () => {
+      try {
+        (window as any).__vp_text = viewport;
+  
+        // 準備 render 參數（先走穩定老路徑）
+        let args: any = {
+          container: textLayerEl,
+          viewport,
+        };
+  
+        // 先用「舊 API」保證成功（避免 items is not iterable）
+        const textContent = await page.getTextContent({
+          includeMarkedContent: false,
+          disableCombineTextItems: options.disableCombineTextItems,
+        });
+        args.textContent = textContent; // ← 保證有 textContent.items
+  
+        if (cancelled) return;
+  
+        // 在「要渲染」的這一刻才清空，避免別的 effect 先清
+        textLayerEl.innerHTML = '';
+  
+        const task = (window as any).pdfjsLib.renderTextLayer(args);
+        await task.promise;
+        if (cancelled) return;
+  
+        hardenTextLayer(textLayerEl);
+  
+        // 簡單驗證
+        console.log('[POST] textLayer children =', textLayerEl.children.length);
+        const first = textLayerEl.querySelector<HTMLElement>('div[style*="transform"]');
+        console.log('[POST] first transform =', first && getComputedStyle(first).transform);
+      } catch (e) {
+        if (e instanceof Error && e.name !== 'RenderingCancelledException') {
+           console.error('[TextLayer] render failed:', e);
         }
-    };
-
-    renderText();
-
-}, deps);
+      }
+    })();
+  
+    return () => { cancelled = true; };
+  }, [enabled, page, viewport, dpr, options?.disableCombineTextItems]);
 
 
   return { status, viewport, canvasRef, textRef };
@@ -160,16 +145,16 @@ export function PdfPageView(props: {
     ...options,
   });
 
-  const w = viewport?.width ?? 0;
-  const h = viewport?.height ?? 0;
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  const w = viewport?.width ? Math.floor(viewport.width / dpr) : 0;
+  const h = viewport?.height ? Math.floor(viewport.height / dpr) : 0;
 
   return (
     <div
       className={className ?? "page"}
       style={{ 
-        width: w / dpr, 
-        height: h / dpr, 
+        width: w, 
+        height: h, 
         position: 'relative',
         ['--scale-factor' as any]: viewport?.scale ?? 1,
       }}
