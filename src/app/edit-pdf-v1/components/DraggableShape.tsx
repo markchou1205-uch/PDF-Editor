@@ -136,7 +136,7 @@ export function DraggableShape({
       e.preventDefault();
       e.stopPropagation();
 
-      const { initialShape, startX, startY } = initialDragStateRef.current;
+      const { initialShape, startX, startY, resizeHandle } = initialDragStateRef.current;
       const dx = (e.clientX - startX) / scale;
       const dy = (e.clientY - startY) / scale;
 
@@ -170,11 +170,13 @@ export function DraggableShape({
 
         const { x: initialX, y: initialY, width: initialWidth, height: initialHeight } = initialShape;
         let newX = initialX, newY = initialY, newWidth = initialWidth, newHeight = initialHeight;
-
-        if (isResizing.includes("r")) newWidth = initialWidth + dx;
-        if (isResizing.includes("l")) { newWidth = initialWidth - dx; newX = initialX + dx; }
-        if (isResizing.includes("b")) newHeight = initialHeight + dy;
-        if (isResizing.includes("t")) { newHeight = initialHeight - dy; newY = initialY + dy; }
+        
+        if(resizeHandle){
+            if (resizeHandle.includes("r")) newWidth = initialWidth + dx;
+            if (resizeHandle.includes("l")) { newWidth = initialWidth - dx; newX = initialX + dx; }
+            if (resizeHandle.includes("b")) newHeight = initialHeight + dy;
+            if (resizeHandle.includes("t")) { newHeight = initialHeight - dy; newY = initialY + dy; }
+        }
         
         onUpdate(id, { width: newWidth, height: newHeight, x: newX, y: newY });
       }
@@ -212,7 +214,7 @@ export function DraggableShape({
   React.useEffect(() => {
     if (isDragging || isResizing) {
       window.addEventListener("mousemove", handleMouseMove);
-      window.addEventListener("mouseup", handleMouseUp, { once: true });
+      window.addEventListener("mouseup", handleMouseUp);
     }
     return () => {
       window.removeEventListener("mousemove", handleMouseMove);

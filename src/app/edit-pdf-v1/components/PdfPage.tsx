@@ -111,7 +111,7 @@ export function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
   const displayHeight = originalHeight * scale;
 
   const containerWidth = isRotated ? displayHeight : displayWidth;
-  const containerHeight = isRotated ? displayHeight : displayHeight;
+  const containerHeight = isRotated ? displayWidth : displayHeight;
 
   return (
     <div 
