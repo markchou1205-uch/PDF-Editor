@@ -58,7 +58,7 @@ export function usePdfPage(
     renderTaskRef.current?.cancel();
     renderTaskRef.current = null;
     
-    (window as any).__vp_canvas = viewport;
+    ;(window as any).__vp_canvas = viewport;
     const raf = requestAnimationFrame(() => {
         const renderContext = {
           canvasContext: ctx,
@@ -82,23 +82,50 @@ useEffect(() => {
 
     (async () => {
         try {
-            const textContent = await page.getTextContent({ disableCombineTextItems });
-            if (cancelled || verRef.current !== ver) return;
+            // 來源：支援 stream 用 stream，否則用 text
+            let src: any;
+            if (typeof page.streamTextContent === 'function') {
+              src = {
+                textContentSource: {
+                  stream: page.streamTextContent({
+                    includeMarkedContent: false, 
+                            // 先關掉標記，專心產生文字 div
+                    disableCombineTextItems: options.disableCombineTextItems,
+                  }),
+                },
+              };
+            } else {
+              const tc = await page.getTextContent({
+                includeMarkedContent: false,
+                disableCombineTextItems: options.disableCombineTextItems,
+              });
+              src = { textContent: tc };
+            }
 
+            // 先把容器尺寸設好（避免 0×0）
+            const host = textLayerEl.parentElement as HTMLElement | null;
+            if (host) {
+              host.style.width  = `${viewport.width / dpr}px`;
+              host.style.height = `${viewport.height / dpr}px`;
+            }
+
+            // 在「要渲染」的這一刻才清空
             textLayerEl.innerHTML = '';
-            
+
             const task = (window as any).pdfjsLib.renderTextLayer({
               container: textLayerEl,
-              viewport,
-              textContent,
+              viewport,              // 與 Canvas 同一個引用（你們已經 OK）
+              textDivs: [],
+              ...src,
             });
 
             await task.promise;
-            
-            if (cancelled || verRef.current !== ver) return;
 
-            hardenTextLayer(textLayerEl);
-            setStatus("done");
+            // 驗證：應該 > 0
+            console.log('[POST] textLayer children =', textLayerEl.children.length);
+            if (textLayerEl.children.length === 0) {
+              console.error('[POST] renderTextLayer 完成但沒有節點 ➜ 請執行第 2、3 步偵錯');
+            }
 
         } catch (e: any) {
             if (e?.name !== 'RenderingCancelledException' && e?.name !== 'AbortException') {
