@@ -28,9 +28,11 @@ export function PdfPage({
 }: PdfPageProps) {
     const canvasRef = React.useRef<HTMLCanvasElement>(null);
     const textLayerRef = React.useRef<HTMLDivElement>(null);
+    const [viewport, setViewport] = React.useState<PageViewport | null>(null);
+    
+    // Refs to manage rendering tasks
     const renderTaskRef = React.useRef<RenderTask | null>(null);
     const textRenderTaskRef = React.useRef<any | null>(null);
-    const [viewport, setViewport] = React.useState<PageViewport | null>(null);
 
     const { pageNumber, rotation } = pageInfo;
 
@@ -48,60 +50,66 @@ export function PdfPage({
                 const newViewport = pageProxy.getViewport({ scale, rotation });
                 setViewport(newViewport);
 
-                // Paint Canvas
+                // --- Canvas Rendering ---
                 const canvas = canvasRef.current;
-                if (!canvas) return;
+                if (canvas) {
+                    if (renderTaskRef.current) {
+                        renderTaskRef.current.cancel();
+                    }
+                    
+                    const dpr = window.devicePixelRatio || 1;
+                    const ctx = canvas.getContext("2d");
+                    if (ctx) {
+                        canvas.width = Math.floor(newViewport.width * dpr);
+                        canvas.height = Math.floor(newViewport.height * dpr);
+                        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-                if (renderTaskRef.current) {
-                    renderTaskRef.current.cancel();
+                        requestAnimationFrame(() => {
+                            if (isCancelled) return;
+                            renderTaskRef.current = pageProxy!.render({ canvasContext: ctx, viewport: newViewport });
+                            renderTaskRef.current.promise.finally(() => {
+                                renderTaskRef.current = null;
+                            });
+                        });
+                    }
                 }
                 
-                const dpr = window.devicePixelRatio || 1;
-                const ctx = canvas.getContext("2d");
-                if (!ctx) return;
-
-                canvas.width = Math.floor(newViewport.width * dpr);
-                canvas.height = Math.floor(newViewport.height * dpr);
-                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-                requestAnimationFrame(() => {
-                    if (isCancelled) return;
-                    renderTaskRef.current = pageProxy!.render({ canvasContext: ctx, viewport: newViewport });
-                    renderTaskRef.current.promise.finally(() => {
-                        renderTaskRef.current = null;
-                    });
-                });
-                
-                // Render Text Layer
+                // --- Text Layer Rendering ---
                 const textLayerDiv = textLayerRef.current;
                 if (!textLayerDiv) return;
 
-                if (!textContent) {
-                    const newTextContent = await pageProxy.getTextContent();
-                     if (isCancelled) return;
-                    onTextContentLoad(newTextContent as TextContent);
-                } else {
-                     if (textRenderTaskRef.current) {
-                        textRenderTaskRef.current.cancel();
-                    }
-                    textLayerDiv.innerHTML = '';
-                    textLayerDiv.style.setProperty('--scale-factor', String(scale));
-                    
-                    textRenderTaskRef.current = pdfjs.renderTextLayer({
-                        textContentSource: textContent.textContent,
-                        container: textLayerDiv,
-                        viewport: newViewport,
-                        textDivs: [],
-                    });
-
-                    textRenderTaskRef.current.promise.catch((error: any) => {
-                         if (error.name !== 'RenderingCancelledException') {
-                            console.error('TextLayer render error:', error);
-                        }
-                    }).finally(() => {
-                        textRenderTaskRef.current = null;
-                    });
+                // Always cancel previous text render task
+                if (textRenderTaskRef.current) {
+                    textRenderTaskRef.current.cancel();
                 }
+
+                // Get text content (from cache or fetch)
+                let textContentToRender = textContent;
+                if (!textContentToRender) {
+                    const newTextContent = await pageProxy.getTextContent();
+                    if (isCancelled) return;
+                    onTextContentLoad(newTextContent as TextContent);
+                    textContentToRender = newTextContent as TextContent;
+                }
+
+                // Render text layer
+                textLayerDiv.innerHTML = ''; // Clear previous content to avoid duplication
+                textLayerDiv.style.setProperty('--scale-factor', String(scale));
+                
+                textRenderTaskRef.current = pdfjs.renderTextLayer({
+                    textContentSource: textContentToRender,
+                    container: textLayerDiv,
+                    viewport: newViewport,
+                    textDivs: [],
+                });
+
+                textRenderTaskRef.current.promise.catch((error: any) => {
+                     if (error.name !== 'RenderingCancelledException') {
+                        console.error('TextLayer render error:', error);
+                    }
+                }).finally(() => {
+                    textRenderTaskRef.current = null;
+                });
                 
             } catch (error: any) {
                 if (error.name !== 'RenderingCancelledException') {
@@ -119,6 +127,9 @@ export function PdfPage({
             }
             if (textRenderTaskRef.current) {
                 textRenderTaskRef.current.cancel();
+            }
+            if (pageProxy) {
+                pageProxy.cleanup();
             }
         };
     }, [pdfDoc, pageNumber, scale, rotation, textContent, onTextContentLoad]);
@@ -141,7 +152,7 @@ export function PdfPage({
                 ['--vh' as any]: `${viewport.height}px`,
             }}
         >
-            <canvas ref={canvasRef} className="canvasLayer" />
+            <canvas ref={canvasRef} className="canvasLayer" style={{ width: viewport.width, height: viewport.height}} />
             <div 
                 ref={textLayerRef}
                 className="textLayer"
