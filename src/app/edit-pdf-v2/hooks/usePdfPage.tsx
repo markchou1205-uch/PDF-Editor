@@ -85,10 +85,10 @@ export function usePdfPage(
   // === Canvas 渲染 ===
   useEffect(() => {
     if (!enabled || !page || !viewport || !canvasEl) return;
+    
     const ver = ++verRef.current;
-  
     const hud = options.debug ? mountHud(canvasEl) : () => {};
-  
+
     const ctx = canvasEl.getContext('2d')!;
     canvasEl.width  = Math.floor(viewport.width * dpr);
     canvasEl.height = Math.floor(viewport.height * dpr);
@@ -126,6 +126,7 @@ export function usePdfPage(
   // === TextLayer 渲染 ===
   useEffect(() => {
     if (!enabled || !page || !viewport || !textLayerEl) return;
+    
     const ver = ++verRef.current;
     let cancelled = false;
 
@@ -158,6 +159,8 @@ export function usePdfPage(
         
             await task.promise;
             if (cancelled || verRef.current !== ver) return;
+
+            dumpFirstTextNode(textLayerEl);
             hardenTextLayer(textLayerEl);
         
             const applied = applyBaselineFix(textLayerEl, { textContent, manualEm: options.baselineEm ?? 0.5 });
@@ -264,17 +267,17 @@ function fontFaceInjected(): boolean {
 }
 
 function mountHud(host: HTMLElement, id = 'pdf-hud') {
-  let div = document.getElementById(id);
-  if (!div) {
-    div = document.createElement('div');
-    div.id = id;
-    div.style.cssText = `
-      position:fixed; right:8px; top:8px; z-index:9999;
-      font:12px/1.2 ui-monospace,monospace; background:rgba(0,0,0,.6); color:#fff;
-      padding:6px 8px; border-radius:8px; pointer-events:none; white-space:pre;
-    `;
-    document.body.appendChild(div);
-  }
+    let div = document.getElementById(id);
+    if (!div) {
+        div = document.createElement('div');
+        div.id = id;
+        div.style.cssText = `
+        position:fixed; right:8px; top:8px; z-index:9999;
+        font:12px/1.2 ui-monospace,monospace; background:rgba(0,0,0,.6); color:#fff;
+        padding:6px 8px; border-radius:8px; pointer-events:none; white-space:pre;
+        `;
+        document.body.appendChild(div);
+    }
   
   return (info: Record<string, any>) => {
     if(!div) return;
@@ -289,3 +292,26 @@ function sampleTextLayerInfo(textLayerEl: HTMLElement | null) {
   const cs = n ? getComputedStyle(n) : null;
   return { count: textLayerEl.children.length, matrix: cs?.transform || 'none' };
 }
+
+function dumpFirstTextNode(textLayerEl: HTMLElement) {
+    const n = textLayerEl.querySelector<HTMLElement>('span,div');
+    if (!n) {
+      console.error('[TL SNAPSHOT] No child nodes in .textLayer.');
+      return;
+    }
+    const attr = n.getAttribute('style') || '';
+    const comp = getComputedStyle(n);
+    console.group('[TL SNAPSHOT]');
+    console.log('outerHTML:', n.outerHTML.slice(0, 300) + '…');
+    console.table({
+      inline_has_transform: /transform\s*:/.test(attr),
+      inline_style: attr,
+      computed_transform: comp.transform,
+      position: comp.position,
+      white_space: comp.whiteSpace,
+    });
+    if (/transform\s*:/.test(attr) && (comp.transform === 'none' || !comp.transform)) {
+      console.error('[TL SNAPSHOT] CSS rule is overriding transform (check for transform: none !important or all:* reset).');
+    }
+    console.groupEnd();
+  }
