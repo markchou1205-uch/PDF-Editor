@@ -49,7 +49,6 @@ export function usePdfPage(
     const ver = ++verRef.current;
 
     const ctx = canvasEl.getContext('2d')!;
-    const outputScale = dpr;
     canvasEl.width = Math.floor(viewport.width);
     canvasEl.height = Math.floor(viewport.height);
     canvasEl.style.width = `${viewport.width / dpr}px`;
@@ -58,6 +57,7 @@ export function usePdfPage(
     renderTaskRef.current?.cancel();
     renderTaskRef.current = null;
 
+    (window as any).__vp_canvas = viewport;
     const raf = requestAnimationFrame(() => {
         const renderContext = {
           canvasContext: ctx,
@@ -87,6 +87,7 @@ useEffect(() => {
 
             textLayerEl.innerHTML = '';
             
+            (window as any).__vp_text = viewport;
             const task = (window as any).pdfjsLib.renderTextLayer({
                 container: textLayerEl,
                 viewport,
