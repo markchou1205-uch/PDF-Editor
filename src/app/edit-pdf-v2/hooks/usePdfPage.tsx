@@ -148,10 +148,10 @@ useEffect(() => {
                 textContentPromise = page.getTextContent({
                     includeMarkedContent: false,
                     disableCombineTextItems: options.disableCombineTextItems,
-                });
+                }) as Promise<TextContentWithStyles>;
                 textContentCache.set(page, textContentPromise);
             }
-
+            
             const textContent = await textContentPromise;
 
             if (cancelled || verRef.current !== ver || !textContent) return;
