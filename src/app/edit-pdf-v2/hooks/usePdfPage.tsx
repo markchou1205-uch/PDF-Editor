@@ -81,24 +81,28 @@ export function usePdfPage(
     const pageEl = pageRef.current;
     if (!enabled || !page || !canvasEl || !viewport || !pageEl) return;
   
-    syncPageFrameSize(pageEl, viewport);
     const ver = ++verRef.current;
-  
+
+    syncPageFrameSize(pageEl, viewport);
+    
+    // A) 先把尺寸「設成 viewport」，防止 300×150
     const cssW = `${viewport.width}px`;
     const cssH = `${viewport.height}px`;
     const pxW  = Math.max(1, Math.floor(viewport.width  * dpr));
     const pxH  = Math.max(1, Math.floor(viewport.height * dpr));
-  
-    canvasEl.width = pxW;
+
+    canvasEl.width = pxW;   // 這兩個屬性不能省
     canvasEl.height = pxH;
     canvasEl.style.width  = cssW;
     canvasEl.style.height = cssH;
-  
+
     const ctx = canvasEl.getContext('2d')!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  
+
+    // 偵錯
     console.log('[Canvas] sized', { pxW, pxH, cssW, cssH });
-  
+    
+    // B) 取消舊任務，下一幀再 render
     renderTaskRef.current?.cancel();
     renderTaskRef.current = null;
   
@@ -119,30 +123,32 @@ useEffect(() => {
     const textLayerEl = textRef.current;
     const pageEl = pageRef.current;
     if (!enabled || !page || !textLayerEl || !viewport || !pageEl) return;
-
-    syncPageFrameSize(pageEl, viewport);
     let cancelled = false;
     const ver = ++verRef.current;
 
+    syncPageFrameSize(pageEl, viewport);
     applyOverlayRotation(textLayerEl, viewport);
 
     (async () => {
+        // 等一幀，確保節點已掛上（避免剛好被替換）
         await new Promise(r => requestAnimationFrame(() => r(null)));
         if (cancelled || !document.body.contains(textLayerEl)) return;
 
+        // B) 取文字內容（先走舊 API，最穩）
         const textContent = await page.getTextContent({
             includeMarkedContent: false,
             disableCombineTextItems: options.disableCombineTextItems,
         });
         if (cancelled || verRef.current !== ver) return;
 
+        // C) 就在「要 render」的這一刻才清空
         textLayerEl.innerHTML = '';
 
         const task = (window as any).pdfjsLib.renderTextLayer({
             container: textLayerEl,
             viewport,
             textDivs: [],
-            textContent,
+            textContent, // 舊 API：一定有 items，不會再炸
         });
 
         await task.promise;
