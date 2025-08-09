@@ -132,13 +132,12 @@ export function usePdfPage(
             host.style.height = `${viewport.height}px`;
             host.style.setProperty('--scale-factor', String(viewport.scale));
         }
-
+        
         if (options.debug) (window as any).__vp_text = viewport;
 
         (async () => {
             try {
                 let textContent: TextContentWithStyles | null = null;
-                
                 if (page.streamTextContent) {
                     const stream = page.streamTextContent({
                         includeMarkedContent: false,
@@ -165,6 +164,9 @@ export function usePdfPage(
                     }
                     
                     const jsonString = decoder.decode(concatenated);
+                    if (!jsonString || !jsonString.trim()) {
+                      return; 
+                    }
                     textContent = JSON.parse(jsonString) as TextContentWithStyles;
                 } else {
                     textContent = await (textContentCache.get(page) ?? page.getTextContent({
@@ -191,13 +193,6 @@ export function usePdfPage(
 
                 dumpFirstTextNode(textLayerEl);
                 hardenTextLayer(textLayerEl);
-                (function countTransformedDivs(root: HTMLElement) {
-                    const divs = root.querySelectorAll('div[style*="transform"]');
-                    console.log('[TL CHECK] transformed text divs:', divs.length);
-                    if (divs.length === 0) {
-                        console.error('[TL CHECK] 沒有任何帶 transform 的文字 div，代表 renderTextLayer 仍沒吃到正確來源。');
-                    }
-                })(textLayerEl);
             
                 const applied = applyBaselineFix(textLayerEl, { textContent, manualEm: options.baselineEm ?? 0.5 });
                 setBaselinePx(applied);
@@ -218,6 +213,13 @@ export function usePdfPage(
                     if (!fontFaceInjected()) {
                         console.warn("[PDF DEBUG] 字型尚未注入 (FontFace blob:false)。請確認 CSP：font-src data: blob:; style-src 'unsafe-inline' blob:; 並確保 disableFontFace=false。");
                     }
+                    (function countTransformedDivs(root: HTMLElement) {
+                        const divs = root.querySelectorAll('div[style*="transform"]');
+                        console.log('[TL CHECK] transformed text divs:', divs.length);
+                        if (divs.length === 0) {
+                            console.error('[TL CHECK] 沒有任何帶 transform 的文字 div，代表 renderTextLayer 仍沒吃到正確來源。');
+                        }
+                    })(textLayerEl);
                     const hud = mountHud(textLayerEl);
                     hud({
                         ver,
@@ -229,7 +231,7 @@ export function usePdfPage(
                     });
                 }
             } catch (e: any) {
-                if (e?.name !== 'RenderingCancelledException') {
+                if (e?.name !== 'RenderingCancelledException' && e.message !== "Unexpected end of JSON input") {
                     console.error("TextLayer rendering error:", e);
                     setStatus("error");
                 }
@@ -348,8 +350,10 @@ function dumpFirstTextNode(textLayerEl: HTMLElement) {
       white_space: comp.whiteSpace,
     });
     if (/transform\s*:/.test(attr) && (comp.transform === 'none' || !comp.transform)) {
-      console.error('[TL SNAPSHOT] CSS 規則覆蓋了 transform（檢查是否有 transform: none !important 或 all:* 重置）。');
+      console.error("[TL SNAPSHOT] CSS 規則覆蓋了 transform（檢查是否有 transform: none !important 或 all:* 重置）。");
     }
     console.groupEnd();
 }
+    
+
     
