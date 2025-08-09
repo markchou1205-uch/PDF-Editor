@@ -560,10 +560,9 @@ export default function EditPdfPage() {
                                         options={{
                                             scale,
                                             rotation: pageInfo.rotation,
-                                            debug: true,
                                         }}
                                     >
-                                        <div className="absolute top-0 left-0 w-full h-full pointer-events-none z-30">
+                                        <div className="absolute top-0 left-0 w-full h-full pointer-events-none">
                                             {drawingShape && drawingShape.pageIndex === index && (
                                             <DraggableShape shape={drawingShape} scale={scale} onUpdate={()=>{}} onSelect={()=>{}} onDelete={()=>{}} isActive={false} />
                                             )}
