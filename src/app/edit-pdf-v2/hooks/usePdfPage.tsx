@@ -35,8 +35,8 @@ export function usePdfPage(
   
   const viewport = useMemo(() => {
     if(!page) return null;
-    return page.getViewport({ scale: scale * dpr, rotation });
-  }, [page, scale, rotation, dpr]);
+    return page.getViewport({ scale: scale, rotation });
+  }, [page, scale, rotation]);
 
   const verRef = useRef(0);
   const renderTaskRef = useRef<RenderTask | null>(null);
@@ -47,26 +47,32 @@ export function usePdfPage(
   
   useEffect(() => {
     if (!enabled || !page || !canvasEl || !viewport) return;
+  
     const ver = ++verRef.current;
   
-    // 1) 先設尺寸（避免 0x0 白屏）
-    const ctx = canvasEl.getContext('2d')!;
-    canvasEl.width  = Math.floor(viewport.width);
-    canvasEl.height = Math.floor(viewport.height);
-    canvasEl.style.width  = `${Math.floor(viewport.width / dpr)}px`;
-    canvasEl.style.height = `${Math.floor(viewport.height / dpr)}px`;
+    // A) 先把尺寸「設成 viewport」，防止 300×150
+    const cssW = `${viewport.width}px`;
+    const cssH = `${viewport.height}px`;
+    const pxW  = Math.max(1, Math.floor(viewport.width  * dpr));
+    const pxH  = Math.max(1, Math.floor(viewport.height * dpr));
   
-    // 2) 取消舊任務
+    canvasEl.width = pxW;   // 這兩個屬性不能省
+    canvasEl.height = pxH;
+    canvasEl.style.width  = cssW;
+    canvasEl.style.height = cssH;
+  
+    const ctx = canvasEl.getContext('2d')!;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  
+    // 偵錯
+    console.log('[Canvas] sized', { pxW, pxH, cssW, cssH });
+  
+    // B) 取消舊任務，下一幀再 render
     renderTaskRef.current?.cancel();
     renderTaskRef.current = null;
   
-    // 3) 下一幀開始新渲染（避免同幀 thrash）
     const raf = requestAnimationFrame(() => {
-      const renderContext = {
-        canvasContext: ctx,
-        viewport,
-      };
-      const task = page.render(renderContext);
+      const task = page.render({ canvasContext: ctx, viewport });
       renderTaskRef.current = task;
       task.promise.finally(() => {
         if (verRef.current === ver) renderTaskRef.current = null;
@@ -74,12 +80,11 @@ export function usePdfPage(
     });
   
     return () => { cancelAnimationFrame(raf); renderTaskRef.current?.cancel(); };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 
 // === TextLayer Rendering ===
 const textLayerEl = textRef.current;
-const depsTL = [enabled, page, textLayerEl, viewport?.width, viewport?.height, viewport?.rotation];
+const depsTL = [enabled, page, textLayerEl, viewport?.width, viewport?.height, viewport?.rotation, options?.disableCombineTextItems];
 
 useEffect(() => {
   if (!enabled || !page || !textLayerEl || !viewport) return;
@@ -90,8 +95,8 @@ useEffect(() => {
   // 1) 容器尺寸先就位（避免 0x0 白屏/裁切）
   const host = textLayerEl.parentElement as HTMLElement | null;
   if (host) {
-    host.style.width  = `${Math.floor(viewport.width/dpr)}px`;
-    host.style.height = `${Math.floor(viewport.height/dpr)}px`;
+    host.style.width  = `${viewport.width}px`;
+    host.style.height = `${viewport.height}px`;
   }
 
   (async () => {
@@ -119,8 +124,9 @@ useEffect(() => {
 
       await task.promise;
       if (cancelled || verRef.current !== ver) return;
-
       hardenTextLayer(textLayerEl);
+      
+      // 簡單驗證
       console.log('[POST] textLayer children =', textLayerEl.children.length);
 
     } catch (e) {
@@ -129,7 +135,6 @@ useEffect(() => {
   })();
 
   return () => { cancelled = true; };
-// eslint-disable-next-line react-hooks/exhaustive-deps
 }, depsTL);
 
 
@@ -151,9 +156,8 @@ export function PdfPageView(props: {
     ...options,
   });
 
-  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  const w = viewport?.width ? Math.floor(viewport.width / dpr) : 0;
-  const h = viewport?.height ? Math.floor(viewport.height / dpr) : 0;
+  const w = viewport?.width ? Math.floor(viewport.width) : 0;
+  const h = viewport?.height ? Math.floor(viewport.height) : 0;
 
   return (
     <div
