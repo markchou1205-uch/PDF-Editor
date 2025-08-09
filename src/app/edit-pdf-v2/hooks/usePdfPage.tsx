@@ -73,61 +73,57 @@ export function usePdfPage(
 
 // === TextLayer Rendering ===
 useEffect(() => {
-  const textLayerEl = textRef.current;
-  if (!enabled || !page || !viewport || !textLayerEl) return;
-  let cancelled = false;
+    const textLayerEl = textRef.current;
+    if (!enabled || !page || !viewport || !textLayerEl) return;
+    let cancelled = false;
 
-  const renderText = async () => {
-    // 尺寸先就位
-    const host = textLayerEl.parentElement as HTMLElement | null;
-    if (host) {
-      host.style.width  = `${viewport.width}px`;
-      host.style.height = `${viewport.height}px`;
-    }
+    const renderText = async () => {
+        try {
+            const host = textLayerEl.parentElement as HTMLElement | null;
+            if (host) {
+                host.style.width  = `${Math.floor(viewport.width / dpr)}px`;
+                host.style.height = `${Math.floor(viewport.height / dpr)}px`;
+            }
+            
+            (window as any).__vp_text = viewport;
 
-    // v4 優先用 readableStream；舊版退回 textContent
-    let args: any = {
-      container: textLayerEl,
-      viewport,
+            let args: any = {
+                container: textLayerEl,
+                viewport,
+            };
+
+            if (typeof page.streamTextContent === 'function') {
+                args.textContentSource = page.streamTextContent({
+                    includeMarkedContent: false,
+                    disableCombineTextItems: options.disableCombineTextItems,
+                });
+            } else {
+                const textContent = await page.getTextContent({
+                    includeMarkedContent: false,
+                    disableCombineTextItems: options.disableCombineTextItems,
+                });
+                args.textContent = textContent;
+            }
+
+            if (cancelled) return;
+            textLayerEl.innerHTML = '';
+            
+            const task = (window as any).pdfjsLib.renderTextLayer(args);
+            await task.promise;
+            
+            if (cancelled) return;
+            hardenTextLayer(textLayerEl);
+        } catch (e) {
+            if (e instanceof Error && e.name !== 'RenderingCancelledException') {
+                console.error('[TextLayer] render failed:', e);
+            }
+        }
     };
 
-    (window as any).__vp_text = viewport;
+    renderText();
 
-    if (typeof page.streamTextContent === 'function') {
-      args.textContentSource = page.streamTextContent({
-          includeMarkedContent: false,
-          disableCombineTextItems: options.disableCombineTextItems,
-      });
-    } else {
-      const textContent = await page.getTextContent({
-        includeMarkedContent: false,
-        disableCombineTextItems: options.disableCombineTextItems,
-      });
-      args.textContent = textContent; // 舊 API（穩）
-    }
-    
-    if (cancelled) return;
-
-    textLayerEl.innerHTML = ''; // 就在要渲染時清
-    const task = (window as any).pdfjsLib.renderTextLayer(args);
-    
-    try {
-        await task.promise;
-        if(cancelled) return;
-        hardenTextLayer(textLayerEl);
-        console.log('[POST] textLayer children =', textLayerEl.children.length);
-
-    } catch (e) {
-      if (e instanceof Error && e.name !== 'RenderingCancelledException') {
-         console.error('[TextLayer] render failed:', e);
-      }
-    }
-  };
-
-  renderText();
-
-  return () => { cancelled = true; };
-}, [enabled, page, viewport, options.disableCombineTextItems]);
+    return () => { cancelled = true; };
+}, [enabled, page, viewport, options.disableCombineTextItems, dpr]);
 
 
   return { status, viewport, canvasRef, textRef };

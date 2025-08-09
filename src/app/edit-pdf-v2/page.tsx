@@ -63,7 +63,7 @@ type EditorAction =
   | { type: 'SET_SCALE'; payload: number }
   | { type: 'SET_ACTIVE_PAGE'; payload: number }
   | { type: 'SET_VIEW_MODE'; payload: 'editor' | 'thumbnail' }
-  | { type: 'ROTATE_PAGE'; payload: { pageIndex: number; degrees: 90 } }
+  | { type: 'SET_PAGE_INFOS'; payload: PageInfo[] }
   | { type: 'SET_PAGE_INFO'; payload: { index: number; info: PageInfo } }
   | { type: 'SET_EDITOR_MODE'; payload: { mode: EditorMode; shapeType?: Shape['type'] } }
   | { type: 'START_DRAWING_SHAPE'; payload: { pageIndex: number; x: number; y: number } }
@@ -132,17 +132,12 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
       return { ...state, activePageIndex: action.payload };
     case 'SET_VIEW_MODE':
       return { ...state, viewMode: action.payload };
-    case 'ROTATE_PAGE': {
-        const { pageIndex, degrees } = action.payload;
-        return { 
-            ...state, 
-            pageInfos: rotatePageLogic(state.pageInfos, pageIndex, degrees),
-        };
+    case 'SET_PAGE_INFOS': {
+        return { ...state, pageInfos: action.payload };
     }
     case 'SET_PAGE_INFO': {
-        const { index, info } = action.payload;
         const newPageInfos = [...state.pageInfos];
-        newPageInfos[index] = info;
+        newPageInfos[action.payload.index] = action.payload.info;
         return { ...state, pageInfos: newPageInfos };
     }
     case 'SET_PAGE_PROXIES':
@@ -366,7 +361,12 @@ export default function EditPdfPage() {
 
   const handleRotatePage = (index: number) => {
     if(!pdfDoc) return;
-    dispatch({ type: 'ROTATE_PAGE', payload: { pageIndex: index, degrees: 90 } });
+    dispatch({ 
+        type: 'SET_PAGE_INFOS', 
+        payload: pageInfos.map((p, i) => 
+            i === index ? { ...p, rotation: (p.rotation + 90) % 360 } : p
+        )
+    });
   }
 
   const handleRotateActivePage = () => {
@@ -552,7 +552,7 @@ export default function EditPdfPage() {
                             >
                             {pageInfos.map((pageInfo, index) => {
                                 return (
-                                <div key={`${pageInfo.pageNumber}`} data-index={index} className="my-4" onMouseDown={(e) => handlePageMouseDown(e, index)}
+                                <div key={`${pageInfo.pageNumber}-${pageInfo.rotation}`} data-index={index} className="my-4" onMouseDown={(e) => handlePageMouseDown(e, index)}
                                 >
                                     <PdfPageView
                                         page={pageProxies.get(index) ?? null}
