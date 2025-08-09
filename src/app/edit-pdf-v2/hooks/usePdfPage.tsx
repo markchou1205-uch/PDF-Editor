@@ -6,9 +6,7 @@ import type { PDFPageProxy, PageViewport, RenderTask } from 'pdfjs-dist/types/sr
 import type { TextContentWithStyles } from "../types";
 import { hardenTextLayer } from "../lib/harden-text-layer";
 
-
 const textContentCache = new WeakMap<PDFPageProxy, Promise<TextContentWithStyles>>();
-
 
 function median(a: number[]) {
   const b = a.slice().sort((x, y) => x - y);
@@ -41,19 +39,12 @@ function applyBaselineFix(el: HTMLElement, opts: { textContent: TextContentWithS
   return applied;
 }
 
-
 export type UsePdfPageOpts = {
-  /** 可視範圍內才渲染（虛擬滾動） */
   enabled?: boolean;
-  /** DPR 上限（避免超高像素拖慢） */
   maxDpr?: number;
-  /** TextLayer 顏色（除錯用） */
   textColor?: string;
-  /** 自動失敗時的 baseline 手動位移（em） */
   baselineEm?: number;
-  /** 是否拆分 text items（空白較忠實，DOM 較多） */
   disableCombineTextItems?: boolean;
-  /** 開啟偵錯模式 */
   debug?: boolean;
 };
 
@@ -78,17 +69,11 @@ export function usePdfPage(
   const renderTaskRef = useRef<RenderTask | null>(null);
 
   const deps = [enabled, page, canvasEl, textLayerEl, dpr, viewport?.width, viewport?.height, viewport?.rotation, viewport?.scale];
-  
-  if (options.debug && page && viewport) {
-    console.log(`[usePdfPage] Render page ${page.pageNumber}`, { rotation: viewport.rotation, scale: viewport.scale });
-  }
 
   // === Canvas 渲染 ===
   useEffect(() => {
     if (!enabled || !page || !viewport || !canvasEl) return;
     const ver = ++verRef.current;
-
-    const hud = options.debug ? mountHud(canvasEl) : () => {};
 
     const ctx = canvasEl.getContext('2d')!;
     canvasEl.width = Math.floor(viewport.width * dpr);
@@ -99,24 +84,12 @@ export function usePdfPage(
 
     renderTaskRef.current?.cancel();
     renderTaskRef.current = null;
-    if (options.debug) (window as any).__vp_canvas = viewport;
 
     const raf = requestAnimationFrame(() => {
         const task = page.render({ canvasContext: ctx, viewport });
         renderTaskRef.current = task;
         task.promise.finally(() => {
             if (verRef.current === ver) renderTaskRef.current = null;
-            if (options.debug) {
-                const ancestors = walkAncestorTransform(canvasEl);
-                hud({
-                    ver,
-                    canvas: `${viewport.width}x${viewport.height}@${dpr}`,
-                    rotation: viewport.rotation ?? 0,
-                    fontFace: fontFaceInjected(),
-                    ancestorTf: ancestors.length ? 'YES' : 'no',
-                });
-                if (ancestors.length) console.warn('[PDF DEBUG] Ancestor transform detected:\n' + ancestors.join('\n'));
-            }
         }).catch(() => {});
     });
     return () => { cancelAnimationFrame(raf); renderTaskRef.current?.cancel(); };
@@ -133,11 +106,6 @@ useEffect(() => {
         host.style.width  = `${viewport.width}px`;
         host.style.height = `${viewport.height}px`;
         host.style.setProperty('--scale-factor', String(viewport.scale));
-    }
-
-    if (options.debug) {
-      (window as any).__vp_text = viewport;
-      console.log(`[usePdfPage] Render TextLayer page ${page.pageNumber}`, { rotation: viewport.rotation, scale: viewport.scale });
     }
 
     (async () => {
@@ -164,16 +132,12 @@ useEffect(() => {
                 viewport,
             });
             
-            // The original code was missing this part, which is why the task never completed
-            // and the text layer was never rendered correctly.
             if(task.promise) {
               await task.promise;
             }
 
             if (cancelled || verRef.current !== ver) return;
 
-            dumpFirstTextNode(textLayerEl);
-            countTransformedDivs(textLayerEl);
             hardenTextLayer(textLayerEl);
 
             if (textContent) {
@@ -182,31 +146,6 @@ useEffect(() => {
             }
             setStatus("done");
 
-            if (options.debug) {
-                const sameRef = (window as any).__vp_canvas === viewport && (window as any).__vp_text === viewport;
-                if (!sameRef) {
-                    console.warn("[PDF DEBUG] Canvas and TextLayer do not share the same viewport object reference. Please ensure the same variable is passed to both.");
-                }
-                const info = sampleTextLayerInfo(textLayerEl);
-                if (info.count === 0) {
-                    console.error('[PDF DEBUG] TextLayer is empty: renderTextLayer may not have run or was cleared.');
-                }
-                if (info.matrix === 'none' || !matHasRotation(info.matrix)) {
-                    console.warn("[PDF DEBUG] TextLayer child element transform is not a matrix or has no rotation component, it may not have been rendered with the latest viewport.", info.matrix);
-                }
-                if (!fontFaceInjected()) {
-                    console.warn("[PDF DEBUG] Fonts not injected (FontFace blob:false). Check CSP: font-src data: blob:; style-src 'unsafe-inline' blob:; and ensure disableFontFace=false.");
-                }
-                const hud = mountHud(textLayerEl);
-                hud({
-                    ver,
-                    textNodes: info.count,
-                    textMatrix: info.matrix,
-                    sameViewportRef: sameRef,
-                    rotation: viewport.rotation ?? 0,
-                    fontFace: fontFaceInjected(),
-                });
-            }
         } catch (e: any) {
             if (e?.name !== 'RenderingCancelledException') {
                 console.error("TextLayer rendering error:", e);
@@ -253,87 +192,4 @@ export function PdfPageView(props: {
       <div className="annotationLayer">{children}</div>
     </div>
   );
-}
-
-
-function matHasRotation(m: string) {
-  return typeof m === 'string' && /matrix\(([^)]+)\)/.test(m) && !/matrix\((1(?:\.0+)?),\s*0,\s*0,\s*1/.test(m);
-}
-
-function walkAncestorTransform(el: HTMLElement | null) {
-  const hits: string[] = [];
-  let p: HTMLElement | null = el;
-  while (p && p !== document.body) {
-    const cs = getComputedStyle(p);
-    if (cs.transform && cs.transform !== 'none') hits.push(`${p.tagName}.${p.className} => ${cs.transform}`);
-    // @ts-ignore
-    if (p.style?.zoom) hits.push(`${p.tagName}.${p.className} => zoom:${p.style.zoom}`);
-    p = p.parentElement;
-  }
-  return hits;
-}
-
-function fontFaceInjected(): boolean {
-  return !!document.querySelector('style[data-pdfjs-fonts]') ||
-         !![...document.styleSheets].some(ss=>{
-            try { return [...(ss.cssRules||[])].some((r:any)=>r.cssText?.includes('font-face') && r.cssText?.includes('blob:')); }
-            catch { return false; }
-         });
-}
-
-function mountHud(host: HTMLElement, id = 'pdf-hud') {
-    let div = document.getElementById(id);
-    if (!div) {
-        div = document.createElement('div');
-        div.id = id;
-        div.style.cssText = `
-        position:fixed; right:8px; top:8px; z-index:9999;
-        font:12px/1.2 ui-monospace,monospace; background:rgba(0,0,0,.6); color:#fff;
-        padding:6px 8px; border-radius:8px; pointer-events:none; white-space:pre;
-        `;
-        document.body.appendChild(div);
-    }
-
-  return (info: Record<string, any>) => {
-    if(!div) return;
-    const lines = Object.entries(info).map(([k,v])=>`${k}: ${v}`);
-    div.textContent = lines.join('\n');
-  };
-}
-
-function countTransformedDivs(root: HTMLElement) {
-  const divs = root.querySelectorAll('div[style*="transform"]');
-  if (root.children.length > 0 && divs.length === 0) {
-    console.error('[TL CHECK] No text divs with transform were found, which means renderTextLayer is still not receiving the correct source.');
-  }
-}
-
-function sampleTextLayerInfo(textLayerEl: HTMLElement | null) {
-  if (!textLayerEl) return { count: 0, matrix: 'none' };
-  const n = textLayerEl.querySelector<HTMLElement>('span,div');
-  const cs = n ? getComputedStyle(n) : null;
-  return { count: textLayerEl.children.length, matrix: cs?.transform || 'none' };
-}
-
-function dumpFirstTextNode(textLayerEl: HTMLElement) {
-    const n = textLayerEl.querySelector<HTMLElement>('span,div');
-    if (!n) {
-      // This is expected on first render before text layer is populated.
-      return;
-    }
-    const attr = n.getAttribute('style') || '';
-    const comp = getComputedStyle(n);
-    console.group('[TL SNAPSHOT]');
-    console.log('outerHTML:', n.outerHTML.slice(0, 300) + '…');
-    console.table({
-      inline_has_transform: /transform\s*:/.test(attr),
-      inline_style: attr,
-      computed_transform: comp.transform,
-      position: comp.position,
-      white_space: comp.whiteSpace,
-    });
-    if (/transform\s*:/.test(attr) && (comp.transform === 'none' || !comp.transform)) {
-      console.error("[TL SNAPSHOT] CSS rule is overriding transform (check for transform: none !important or all:* reset).");
-    }
-    console.groupEnd();
 }
