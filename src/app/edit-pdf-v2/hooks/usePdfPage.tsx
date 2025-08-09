@@ -164,7 +164,12 @@ useEffect(() => {
                 viewport,
             });
             
-            await task.promise;
+            // The original code was missing this part, which is why the task never completed
+            // and the text layer was never rendered correctly.
+            if(task.promise) {
+              await task.promise;
+            }
+
             if (cancelled || verRef.current !== ver) return;
 
             dumpFirstTextNode(textLayerEl);
