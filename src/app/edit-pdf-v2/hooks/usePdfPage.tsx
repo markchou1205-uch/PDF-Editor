@@ -53,7 +53,7 @@ export function usePdfPage(
   const verRef = useRef(0);
   const renderTaskRef = useRef<RenderTask | null>(null);
 
-  const deps = [enabled, page, dpr, viewport?.width, viewport?.height, viewport?.rotation, viewport?.scale];
+  const deps = [enabled, page, viewport];
 
   // === Canvas Rendering ===
   useEffect(() => {
@@ -118,15 +118,15 @@ useEffect(() => {
             
             const useStream = typeof page.streamTextContent === 'function';
 
-            const source = useStream
-              ? { textContentSource: { stream: page.streamTextContent({
+            const textContent = useStream
+              ? { stream: page.streamTextContent({
                     includeMarkedContent: false,
                     disableCombineTextItems: options.disableCombineTextItems
-                  }) } }
-              : { textContent: await page.getTextContent({
+                  }) }
+              : await page.getTextContent({
                     includeMarkedContent: false,
                     disableCombineTextItems: options.disableCombineTextItems
-                  }) };
+                  });
 
             if (cancelled) return;
 
@@ -135,7 +135,7 @@ useEffect(() => {
             const task = (window as any).pdfjsLib.renderTextLayer({
                 container: textLayerEl,
                 viewport,
-                ...source,
+                textContent,
             });
             
             await task.promise;
@@ -201,5 +201,3 @@ export function PdfPageView(props: {
     </div>
   );
 }
-
-    
