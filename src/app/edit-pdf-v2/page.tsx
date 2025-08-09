@@ -575,7 +575,7 @@ export default function EditPdfPage() {
                                             baselineEm: 0.5,
                                             disableCombineTextItems: false,
                                             maxDpr: 2,
-                                            debug: true,
+                                            debug: false,
                                         }}
                                     >
                                         <div className="absolute top-0 left-0 w-full h-full pointer-events-none z-30">
@@ -693,3 +693,4 @@ export default function EditPdfPage() {
     </div>
   );
 }
+
