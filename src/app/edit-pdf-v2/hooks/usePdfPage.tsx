@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PDFPageProxy, RenderTask, TextContent } from 'pdfjs-dist/types/src/display/api';
 import type { PageViewport } from "pdfjs-dist/types/src/display/display_utils";
+import { hardenTextLayer } from "../lib/harden-text-layer";
 
 export type UsePdfPageOpts = {
   enabled?: boolean;
@@ -81,43 +82,22 @@ useEffect(() => {
 
     (async () => {
         try {
-            let src: any;
-            if (typeof page.streamTextContent === 'function') {
-              src = {
-                textContentSource: {
-                  stream: page.streamTextContent({
-                    includeMarkedContent: false,
-                    disableCombineTextItems: options.disableCombineTextItems,
-                  }),
-                },
-              };
-            } else {
-              const tc = await page.getTextContent({
-                includeMarkedContent: false,
-                disableCombineTextItems: options.disableCombineTextItems,
-              });
-              src = { textContent: tc };
-            }
+            const textContent = await page.getTextContent({ disableCombineTextItems });
+            if (cancelled || verRef.current !== ver) return;
 
-            const host = textLayerEl.parentElement as HTMLElement | null;
-            if (host) {
-              host.style.width  = `${viewport.width / dpr}px`;
-              host.style.height = `${viewport.height / dpr}px`;
-            }
-
-            (window as any).__vp_text = viewport;
             textLayerEl.innerHTML = '';
             
             const task = (window as any).pdfjsLib.renderTextLayer({
               container: textLayerEl,
               viewport,
-              ...src,
+              textContent,
             });
 
             await task.promise;
             
             if (cancelled || verRef.current !== ver) return;
 
+            hardenTextLayer(textLayerEl);
             setStatus("done");
 
         } catch (e: any) {
