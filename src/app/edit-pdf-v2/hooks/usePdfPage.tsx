@@ -14,18 +14,8 @@ export type UsePdfPageOpts = {
   debug?: boolean;
   disableCombineTextItems?: boolean;
 };
-
-function hardenTextLayerTransform(root: HTMLElement){
-    root.querySelectorAll<HTMLElement>('div[style*="transform"]').forEach(n=>{
-      const cs = getComputedStyle(n);
-      if (cs.transform && cs.transform !== 'none') n.style.setProperty('transform', cs.transform, 'important');
-      n.style.setProperty('position','absolute','important');
-      n.style.setProperty('transform-origin','0 0','important');
-      n.style.setProperty('white-space','pre','important');
-    });
-  }
   
-  function debugTextLayer(root: HTMLElement) {
+function debugTextLayer(root: HTMLElement) {
     const divs = root.querySelectorAll('div[style*="transform"]');
     if (root.children.length > 0 && divs.length === 0) {
       console.error('[TL CHECK] No text divs with transform were found, which means renderTextLayer is still not receiving the correct source.');
@@ -78,7 +68,7 @@ export function usePdfPage(
     const raf = requestAnimationFrame(() => {
         const renderContext = {
           canvasContext: ctx,
-          viewport: page.getViewport({ scale: outputScale, rotation }),
+          viewport,
           transform: [outputScale, 0, 0, outputScale, 0, 0],
         };
         const task = page.render(renderContext);
@@ -123,9 +113,6 @@ useEffect(() => {
             
             if (cancelled || verRef.current !== ver) return;
             
-            hardenTextLayerTransform(textLayerEl);
-            debugTextLayer(textLayerEl);
-            
             setStatus("done");
 
         } catch (e: any) {
@@ -163,7 +150,12 @@ export function PdfPageView(props: {
   return (
     <div
       className={className ?? "page"}
-      style={{ width: w, height: h, position: 'relative' }}
+      style={{ 
+        width: w, 
+        height: h, 
+        position: 'relative',
+        ['--scale-factor' as any]: viewport?.scale ?? 1,
+      }}
       data-status={status}
     >
       <canvas ref={canvasRef} className="canvasLayer" />
