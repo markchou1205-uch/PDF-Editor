@@ -531,6 +531,10 @@ export default function EditPdfPage() {
 
   const isTextSelectable = editorMode === 'select' && !isManipulatingObject;
 
+  const handleSetTextContent = React.useCallback((pageIndex: number, content: TextContent) => {
+    dispatch({ type: 'SET_TEXT_CONTENT', payload: { pageIndex, content } });
+  }, []);
+
   return (
     <div className="flex h-screen w-full bg-slate-50 text-foreground overflow-hidden font-sans">
        <Toaster />
@@ -564,105 +568,108 @@ export default function EditPdfPage() {
                     onEditorModeChange={(mode, shapeType) => dispatch({ type: 'SET_EDITOR_MODE', payload: { mode, shapeType } })}
                     onImageSelect={handleImageSelect}
                 />
-                {activeTextBox && (
-                    <FloatingToolbar
-                        textBox={activeTextBox}
-                        onStyleChange={(newStyles) => {
-                            if (!activeTextBoxId) return;
-                            setTimeout(() => {
-                                if(editorRef.current) {
-                                  dispatch({ type: 'UPDATE_TEXTBOX', payload: { id: activeTextBoxId, props: { content: editorRef.current.innerHTML } } });
-                                }
-                            }, 0);
-                        }}
-                        editorRef={editorRef}
-                    />
-                )}
-                {activeShape && (
-                    <FloatingShapeToolbar
-                        shape={activeShape}
-                        onStyleChange={(newStyles) => dispatch({ type: 'UPDATE_SHAPE', payload: { id: activeShape.id, props: newStyles } })}
-                    />
-                )}
-                {activeImage && (
-                    <FloatingImageToolbar
-                        image={activeImage}
-                        onUpdate={(props) => dispatch({ type: 'UPDATE_IMAGE', payload: { id: activeImage.id, props } })}
-                    />
-                )}
-
-                {viewMode === 'editor' && (
-                  <div 
-                    ref={mainContainerRef} 
-                    className="flex-1 overflow-auto bg-secondary p-4 md:p-8"
-                  >
+                
+                <div className="flex-1 relative">
                     <div 
-                        className="flex flex-col items-center"
-                        style={{cursor: getCursor()}}
+                        ref={mainContainerRef} 
+                        className="absolute inset-0 overflow-auto bg-secondary p-4 md:p-8"
                     >
-                      {pageInfos.map((pageInfo, index) => (
-                        <PageContainer
-                            key={pageInfo.pageNumber}
-                            pdfDoc={pdfDoc}
-                            pageInfo={pageInfo}
-                            scale={scale}
-                            isTextSelectable={isTextSelectable}
-                            onMouseDown={(e) => handlePageMouseDown(e, index)}
-                            onMouseMove={handlePageMouseMove}
+                        <div 
+                            className="flex flex-col items-center"
+                            style={{cursor: getCursor()}}
                         >
-                            <div className="absolute top-0 left-0 w-full h-full pointer-events-none z-30">
-                                {drawingShape && drawingShape.pageIndex === index && (
-                                   <DraggableShape shape={drawingShape} scale={scale} onUpdate={()=>{}} onSelect={()=>{}} onDelete={()=>{}} isActive={false} />
-                                )}
-                                {images.filter(img => img.pageIndex === index).map(img => (
-                                    <DraggableImage
-                                      key={img.id}
-                                      image={img}
-                                      scale={scale}
-                                      onUpdate={(id, props) => dispatch({ type: 'UPDATE_IMAGE', payload: { id, props } })}
-                                      onSelect={() => {
-                                        dispatch({ type: 'SET_ACTIVE_IMAGE', payload: img.id });
-                                        handleObjectManipulationStart();
-                                      }}
-                                      onDelete={(id) => dispatch({ type: 'DELETE_IMAGE', payload: id })}
-                                      isActive={img.id === activeImageId}
-                                    />
-                                ))}
-                                {shapes.filter(s => s.pageIndex === index).map(s => (
-                                    <DraggableShape
-                                      key={s.id}
-                                      shape={s}
-                                      scale={scale}
-                                      onUpdate={(id, props) => dispatch({ type: 'UPDATE_SHAPE', payload: { id, props } })}
-                                      onSelect={() => {
-                                          dispatch({ type: 'SET_ACTIVE_SHAPE', payload: s.id });
-                                          handleObjectManipulationStart();
-                                      }}
-                                      onDelete={(id) => dispatch({ type: 'DELETE_SHAPE', payload: id })}
-                                      isActive={s.id === activeShapeId}
-                                    />
-                                ))}
-                                {textBoxes.filter(tb => tb.pageIndex === index).map(tb => (
-                                    <DraggableTextBox
-                                        key={tb.id}
-                                        textBox={tb}
+                        {pageInfos.map((pageInfo, index) => (
+                            <PageContainer
+                                key={`${pageInfo.pageNumber}-${pageInfo.rotation}`}
+                                pdfDoc={pdfDoc}
+                                pageInfo={pageInfo}
+                                scale={scale}
+                                isTextSelectable={isTextSelectable}
+                                textContent={textContentCache.get(index)}
+                                onTextContentLoad={(content) => handleSetTextContent(index, content)}
+                                onMouseDown={(e) => handlePageMouseDown(e, index)}
+                                onMouseMove={handlePageMouseMove}
+                            >
+                                <div className="absolute top-0 left-0 w-full h-full pointer-events-none z-30">
+                                    {drawingShape && drawingShape.pageIndex === index && (
+                                    <DraggableShape shape={drawingShape} scale={scale} onUpdate={()=>{}} onSelect={()=>{}} onDelete={()=>{}} isActive={false} />
+                                    )}
+                                    {images.filter(img => img.pageIndex === index).map(img => (
+                                        <DraggableImage
+                                        key={img.id}
+                                        image={img}
                                         scale={scale}
-                                        onUpdate={(id, props) => dispatch({ type: 'UPDATE_TEXTBOX', payload: { id, props }})}
+                                        onUpdate={(id, props) => dispatch({ type: 'UPDATE_IMAGE', payload: { id, props } })}
                                         onSelect={() => {
-                                            dispatch({ type: 'SET_ACTIVE_TEXTBOX', payload: tb.id });
+                                            dispatch({ type: 'SET_ACTIVE_IMAGE', payload: img.id });
                                             handleObjectManipulationStart();
                                         }}
-                                        onDelete={(id) => dispatch({ type: 'DELETE_TEXTBOX', payload: id })}
-                                        isActive={tb.id === activeTextBoxId}
-                                        editorRef={tb.id === activeTextBoxId ? editorRef : undefined}
-                                    />
-                                ))}
-                           </div>
-                        </PageContainer>
-                      ))}
+                                        onDelete={(id) => dispatch({ type: 'DELETE_IMAGE', payload: id })}
+                                        isActive={img.id === activeImageId}
+                                        />
+                                    ))}
+                                    {shapes.filter(s => s.pageIndex === index).map(s => (
+                                        <DraggableShape
+                                        key={s.id}
+                                        shape={s}
+                                        scale={scale}
+                                        onUpdate={(id, props) => dispatch({ type: 'UPDATE_SHAPE', payload: { id, props } })}
+                                        onSelect={() => {
+                                            dispatch({ type: 'SET_ACTIVE_SHAPE', payload: s.id });
+                                            handleObjectManipulationStart();
+                                        }}
+                                        onDelete={(id) => dispatch({ type: 'DELETE_SHAPE', payload: id })}
+                                        isActive={s.id === activeShapeId}
+                                        />
+                                    ))}
+                                    {textBoxes.filter(tb => tb.pageIndex === index).map(tb => (
+                                        <DraggableTextBox
+                                            key={tb.id}
+                                            textBox={tb}
+                                            scale={scale}
+                                            onUpdate={(id, props) => dispatch({ type: 'UPDATE_TEXTBOX', payload: { id, props }})}
+                                            onSelect={() => {
+                                                dispatch({ type: 'SET_ACTIVE_TEXTBOX', payload: tb.id });
+                                                handleObjectManipulationStart();
+                                            }}
+                                            onDelete={(id) => dispatch({ type: 'DELETE_TEXTBOX', payload: id })}
+                                            isActive={tb.id === activeTextBoxId}
+                                            editorRef={tb.id === activeTextBoxId ? editorRef : undefined}
+                                        />
+                                    ))}
+                            </div>
+                            </PageContainer>
+                        ))}
+                        </div>
                     </div>
-                  </div>
-                )}
+                     {activeTextBox && (
+                        <FloatingToolbar
+                            textBox={activeTextBox}
+                            onStyleChange={(newStyles) => {
+                                if (!activeTextBoxId) return;
+                                setTimeout(() => {
+                                    if(editorRef.current) {
+                                    dispatch({ type: 'UPDATE_TEXTBOX', payload: { id: activeTextBoxId, props: { content: editorRef.current.innerHTML } } });
+                                    }
+                                }, 0);
+                            }}
+                            editorRef={editorRef}
+                        />
+                    )}
+                    {activeShape && (
+                        <FloatingShapeToolbar
+                            shape={activeShape}
+                            onStyleChange={(newStyles) => dispatch({ type: 'UPDATE_SHAPE', payload: { id: activeShape.id, props: newStyles } })}
+                        />
+                    )}
+                    {activeImage && (
+                        <FloatingImageToolbar
+                            image={activeImage}
+                            onUpdate={(props) => dispatch({ type: 'UPDATE_IMAGE', payload: { id: activeImage.id, props } })}
+                        />
+                    )}
+                </div>
+
                 {viewMode === 'thumbnail' && (
                     <ThumbnailGrid
                         pdfDoc={pdfDoc}
@@ -714,6 +721,8 @@ const PageContainer = React.memo(function PageContainer({
     pdfDoc,
     scale,
     isTextSelectable,
+    textContent,
+    onTextContentLoad,
     onMouseDown,
     onMouseMove,
     children,
@@ -722,6 +731,8 @@ const PageContainer = React.memo(function PageContainer({
     pdfDoc: PDFDocumentProxy;
     scale: number;
     isTextSelectable: boolean;
+    textContent: TextContent | undefined;
+    onTextContentLoad: (content: TextContent) => void;
     onMouseDown: (e: React.MouseEvent<HTMLDivElement>) => void;
     onMouseMove: (e: React.MouseEvent<HTMLDivElement>) => void;
     children: React.ReactNode;
@@ -745,6 +756,8 @@ const PageContainer = React.memo(function PageContainer({
                     pageInfo={pageInfo}
                     scale={scale}
                     isTextSelectable={isTextSelectable}
+                    textContent={textContent}
+                    onTextContentLoad={onTextContentLoad}
                 >
                     {children}
                 </PdfPage>
@@ -762,3 +775,5 @@ const PageContainer = React.memo(function PageContainer({
         </div>
     );
 });
+
+    

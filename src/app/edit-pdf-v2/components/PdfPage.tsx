@@ -4,7 +4,6 @@
 import * as React from "react";
 import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy, type TextContent } from "pdfjs-dist";
 import * as pdfjs from "pdfjs-dist";
-import type { PageInfo } from "../types";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -19,7 +18,7 @@ function TextLayer({ textContent, scale, isTextSelectable }: TextLayerProps) {
 
     React.useEffect(() => {
         const textLayerDiv = textLayerRef.current;
-        if (!textLayerDiv) return;
+        if (!textLayerDiv || !textContent) return;
 
         // Clear previous content
         textLayerDiv.innerHTML = '';
@@ -45,6 +44,8 @@ interface PdfPageProps {
   pageInfo: PageInfo;
   scale: number;
   isTextSelectable: boolean;
+  textContent: TextContent | undefined;
+  onTextContentLoad: (content: TextContent) => void;
   children: React.ReactNode;
 }
 
@@ -53,13 +54,14 @@ export function PdfPage({
     pageInfo,
     scale,
     isTextSelectable,
+    textContent,
+    onTextContentLoad,
     children
 }: PdfPageProps) {
     const canvasRef = React.useRef<HTMLCanvasElement>(null);
     const pageContainerRef = React.useRef<HTMLDivElement>(null);
-    const [textContent, setTextContent] = React.useState<TextContent | null>(null);
+    const [isCanvasRendered, setIsCanvasRendered] = React.useState(false);
     const [isRendering, setIsRendering] = React.useState(false);
-    const [hasBeenRendered, setHasBeenRendered] = React.useState(false);
 
     const { pageNumber, rotation } = pageInfo;
 
@@ -102,10 +104,17 @@ export function PdfPage({
                         await renderTask.promise;
                     }
                 }
-
                 if (isCancelled) return;
-                
-                setHasBeenRendered(true);
+                setIsCanvasRendered(true);
+
+                // Text Layer Rendering (if not cached)
+                if(!textContent) {
+                    const newTextContent = await pageProxy.getTextContent();
+                    if (isCancelled) return;
+                    // @ts-ignore
+                    newTextContent.viewport = viewport; // Attach viewport for TextLayer
+                    onTextContentLoad(newTextContent as TextContent);
+                }
 
             } catch (error: any) {
                 if (error.name !== 'RenderingCancelledException') {
@@ -119,38 +128,13 @@ export function PdfPage({
             }
         };
         
-        const renderText = async () => {
-             if (!pdfDoc || !hasBeenRendered) return;
-             let pageProxy: PDFPageProxy | null = null;
-             try {
-                pageProxy = await pdfDoc.getPage(pageNumber);
-                if (isCancelled) return;
-
-                const viewport = pageProxy.getViewport({ scale, rotation });
-                const newTextContent = await pageProxy.getTextContent();
-                if (isCancelled) return;
-                
-                 // @ts-ignore
-                newTextContent.viewport = viewport; // Attach viewport for TextLayer
-                setTextContent(newTextContent as TextContent);
-
-             } catch (error: any) {
-                if (error.name !== 'RenderingCancelledException') {
-                     console.error(`Failed to render text for page ${pageNumber}`, error);
-                }
-             } finally {
-                pageProxy?.cleanup();
-             }
-        }
-
         renderPage();
-        renderText();
 
         return () => {
             isCancelled = true;
             renderTask?.cancel();
         };
-    }, [pdfDoc, pageNumber, scale, rotation, hasBeenRendered]);
+    }, [pdfDoc, pageNumber, scale, rotation, textContent, onTextContentLoad]);
 
     return (
         <div ref={pageContainerRef} className="relative bg-white shadow-lg">
@@ -162,7 +146,7 @@ export function PdfPage({
             >
                 {children}
             </div>
-            {isRendering && (
+            {isRendering && !isCanvasRendered && (
                 <div className="absolute inset-0 bg-white/50 flex items-center justify-center z-50">
                     <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
                 </div>
@@ -170,3 +154,5 @@ export function PdfPage({
         </div>
     );
 }
+
+    
