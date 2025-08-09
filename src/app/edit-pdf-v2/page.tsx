@@ -361,12 +361,12 @@ export default function EditPdfPage() {
     dispatch({ type: 'SET_PAGE_INFO', payload: { index, info } });
   }
 
-  const handleRotatePage = (index: number) => {
+  const handleRotatePage = (pageIndex: number) => {
     if(!pdfDoc) return;
     dispatch({ 
         type: 'SET_PAGE_INFOS', 
         payload: pageInfos.map((p, i) => 
-            i === index ? { ...p, rotation: (p.rotation + 90) % 360 } : p
+            i === pageIndex ? { ...p, rotation: (p.rotation + 90) % 360 } : p
         )
     });
   }
@@ -554,7 +554,7 @@ export default function EditPdfPage() {
                             >
                             {pageInfos.map((pageInfo, index) => {
                                 return (
-                                <div key={`${pageInfo.pageNumber}-${pageInfo.rotation}`} data-index={index} className="my-4" onMouseDown={(e) => handlePageMouseDown(e, index)}
+                                <div key={pageInfo.pageNumber} data-index={index} className="my-4" onMouseDown={(e) => handlePageMouseDown(e, index)}
                                 >
                                     <PdfPageView
                                         page={pageProxies.get(index) ?? null}
