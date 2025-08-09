@@ -25,10 +25,12 @@ import { DraggableImage } from "./components/DraggableImage";
 import { PdfPageView } from "./hooks/usePdfPage";
 
 if (typeof window !== "undefined") {
-    pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
-    pdfjs.GlobalWorkerOptions.cMapUrl = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/cmaps/`;
+    pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.js';
+    pdfjs.GlobalWorkerOptions.cMapUrl = '/pdfjs/cmaps/';
     pdfjs.GlobalWorkerOptions.cMapPacked = true;
-    pdfjs.GlobalWorkerOptions.standardFontDataUrl = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/standard_fonts/`;
+    pdfjs.GlobalWorkerOptions.standardFontDataUrl = '/pdfjs/standard_fonts/';
+    // @ts-ignore
+    pdfjs.GlobalWorkerOptions.disableFontFace = false;
     (window as any).pdfjsLib = pdfjs;
 }
 
