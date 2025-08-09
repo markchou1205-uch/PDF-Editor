@@ -77,9 +77,14 @@ export function usePdfPage(
 useEffect(() => {
     const textLayerEl = textRef.current;
     if (!enabled || !page || !viewport || !textLayerEl) return;
+    
+    console.log('viewport', viewport && { w: viewport.width, h: viewport.height, rot: viewport.rotation });
+    console.log('sameRef', (window as any).__vp_canvas === viewport && (window as any).__vp_text === viewport);
+    console.log('attached', document.body.contains(textLayerEl));
+
     const ver = ++verRef.current;
 
-    (async () => {
+    const renderText = async () => {
         try {
             let src: any;
             if (typeof page.streamTextContent === 'function') {
@@ -101,8 +106,8 @@ useEffect(() => {
 
             const host = textLayerEl.parentElement as HTMLElement | null;
             if (host) {
-              host.style.width  = `${viewport.width / dpr}px`;
-              host.style.height = `${viewport.height / dpr}px`;
+              host.style.width  = `${Math.floor(viewport.width / dpr)}px`;
+              host.style.height = `${Math.floor(viewport.height / dpr)}px`;
             }
             
             ;(window as any).__vp_text = viewport;
@@ -120,6 +125,8 @@ useEffect(() => {
             console.log('[POST] textLayer children =', textLayerEl.children.length);
             if (textLayerEl.children.length === 0) {
               console.error('[POST] renderTextLayer 完成但沒有節點 ➜ 請執行第 2、3 步偵錯');
+            } else {
+              hardenTextLayer(textLayerEl);
             }
 
         } catch (e: any) {
@@ -128,7 +135,10 @@ useEffect(() => {
                 setStatus("error");
             }
         }
-    })();
+    };
+
+    renderText();
+
 }, deps);
 
 
