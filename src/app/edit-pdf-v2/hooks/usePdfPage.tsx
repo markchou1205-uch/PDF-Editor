@@ -39,6 +39,15 @@ function applyBaselineFix(el: HTMLElement, opts: { textContent: TextContentWithS
   return applied;
 }
 
+function debugTextLayer(root: HTMLElement) {
+  if (!root) return;
+  const divs = root.querySelectorAll('div[style*="transform"]');
+  if (root.children.length > 0 && divs.length === 0) {
+    console.error('[TL CHECK] No text divs with transform were found, which means renderTextLayer is still not receiving the correct source.');
+  }
+}
+
+
 export type UsePdfPageOpts = {
   enabled?: boolean;
   maxDpr?: number;
@@ -58,6 +67,7 @@ export function usePdfPage(
   const {
     enabled = true,
     maxDpr = 2,
+    debug = false,
   } = options;
 
   const [status, setStatus] = useState<"idle"|"rendering"|"done"|"error">("idle");
@@ -138,12 +148,17 @@ useEffect(() => {
 
             if (cancelled || verRef.current !== ver) return;
 
-            hardenTextLayer(textLayerEl);
+            // No longer calling hardenTextLayer
 
             if (textContent) {
                 const applied = applyBaselineFix(textLayerEl, { textContent, manualEm: options.baselineEm ?? 0.5 });
                 setBaselinePx(applied);
             }
+
+            if (debug) {
+              debugTextLayer(textLayerEl);
+            }
+
             setStatus("done");
 
         } catch (e: any) {

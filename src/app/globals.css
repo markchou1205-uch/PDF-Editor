@@ -96,6 +96,7 @@ body {
   user-select:text; 
   opacity: 1;
   z-index: 20;
+  color: black;
 }
 .textLayer > span, .textLayer > div {
   position:absolute !important; 
