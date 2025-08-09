@@ -6,7 +6,6 @@ import type { PDFPageProxy, PageViewport, RenderTask } from 'pdfjs-dist/types/sr
 import type { TextContentWithStyles } from "../types";
 import { hardenTextLayer } from "../lib/harden-text-layer";
 
-
 const textContentCache = new WeakMap<PDFPageProxy, Promise<TextContentWithStyles>>();
 
 
@@ -69,6 +68,9 @@ export function usePdfPage(
     maxDpr = 2,
   } = options;
 
+  console.log(`[usePdfPage DEBUG] Hook executing for page ${page?.pageNumber}. Rotation: ${viewport?.rotation}, Scale: ${viewport?.scale}`);
+
+
   const [status, setStatus] = useState<"idle"|"rendering"|"done"|"error">("idle");
   const [baselinePx, setBaselinePx] = useState(0);
 
@@ -77,12 +79,14 @@ export function usePdfPage(
   const verRef = useRef(0);
   const renderTaskRef = useRef<RenderTask | null>(null);
   
-  const deps = [enabled, page, canvasEl, textLayerEl, dpr, viewport?.width, viewport?.height, viewport?.rotation];
+  const deps = [enabled, page, canvasEl, textLayerEl, dpr, viewport?.width, viewport?.height, viewport?.rotation, viewport?.scale];
 
     // === Canvas 渲染 ===
     useEffect(() => {
         if (!enabled || !page || !viewport || !canvasEl) return;
         const ver = ++verRef.current;
+        
+        console.log(`[usePdfPage DEBUG] Canvas useEffect for page ${page.pageNumber}. Rotation: ${viewport.rotation}, Scale: ${viewport.scale}`);
         
         const hud = options.debug ? mountHud(canvasEl) : () => {};
 
@@ -125,6 +129,8 @@ export function usePdfPage(
         if (!enabled || !page || !viewport || !textLayerEl) return;
         const ver = ++verRef.current;
         let cancelled = false;
+        
+        console.log(`[usePdfPage DEBUG] TextLayer useEffect for page ${page.pageNumber}. Rotation: ${viewport.rotation}, Scale: ${viewport.scale}`);
 
         const host = textLayerEl.parentElement as HTMLElement | null;
         if (host) {
@@ -138,25 +144,18 @@ export function usePdfPage(
         (async () => {
             try {
                 let src: any;
-                if (page.streamTextContent) {
-                    src = {
-                        textContentSource: page.streamTextContent({
-                            includeMarkedContent: false,
-                            disableCombineTextItems: options.disableCombineTextItems,
-                        }),
-                    };
-                } else {
-                    const tc = await (
-                        textContentCache.get(page) ??
-                        page.getTextContent({
-                            includeMarkedContent: false,
-                            disableCombineTextItems: options.disableCombineTextItems,
-                        })
-                    );
-                    if (cancelled) return;
-                    textContentCache.set(page, Promise.resolve(tc));
-                    src = { textContent: tc };
-                }
+                const cachedTextContent = await (
+                    textContentCache.get(page) ?? 
+                    page.getTextContent({
+                        includeMarkedContent: false,
+                        disableCombineTextItems: options.disableCombineTextItems,
+                    })
+                );
+
+                if (cancelled) return;
+                textContentCache.set(page, Promise.resolve(cachedTextContent));
+                src = { textContent: cachedTextContent };
+
 
                 if (cancelled || verRef.current !== ver) return;
                 
@@ -172,7 +171,7 @@ export function usePdfPage(
                 await task.promise;
                 if (cancelled || verRef.current !== ver) return;
 
-                const textContent = src.textContent ?? (await src.textContentSource?.promise);
+                const textContent = src.textContent;
                 if (!textContent) return;
 
                 dumpFirstTextNode(textLayerEl);
