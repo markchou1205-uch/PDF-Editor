@@ -14,27 +14,13 @@ export type UsePdfPageOpts = {
   disableCombineTextItems?: boolean;
 };
 
-// This function correctly resizes the parent container of the page.
-function syncPageFrameSize(pageEl: HTMLElement, viewport: {width:number;height:number;rotation:number}) {
-  const r = ((viewport.rotation % 360) + 360) % 360;
-  const frameW = (r % 180 === 0) ? viewport.width  : viewport.height;
-  const frameH = (r % 180 === 0) ? viewport.height : viewport.width;
-  pageEl.style.width  = `${frameW}px`;
-  pageEl.style.height = `${frameH}px`;
-}
-
-// This function applies a CSS transform to the layer group to handle visual rotation.
-function applyOverlayRotation(el: HTMLElement, viewport:{width:number;height:number;rotation:number}) {
-  const w = viewport.width, h = viewport.height;
+function applyOverlayRotation(el: HTMLElement, w: number, h: number, r: number) {
   el.style.transformOrigin = '0 0';
-  const r = ((viewport.rotation % 360) + 360) % 360;
-  let t = 'none';
-  if (r === 90)  t = `rotate(90deg) translate(0, -${h}px)`;
-  else if (r === 180) t = `rotate(180deg) translate(-${w}px, -${h}px)`;
-  else if (r === 270) t = `rotate(270deg) translate(-${w}px, 0)`;
-  el.style.transform = t;
+  if (r === 0)      el.style.transform = 'none';
+  else if (r === 90)  el.style.transform = `rotate(90deg) translate(0, -${h}px)`;
+  else if (r === 180) el.style.transform = `rotate(180deg) translate(-${w}px, -${h}px)`;
+  else if (r === 270) el.style.transform = `rotate(270deg) translate(-${w}px, 0)`;
 }
-
 
 export function usePdfPage(
   page: PDFPageProxy | null,
@@ -57,44 +43,44 @@ export function usePdfPage(
   
   const dpr = useMemo(() => (typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, maxDpr) : 1), [maxDpr]);
   
-  // Create two viewports: one with rotation for layout, one without for rendering.
-  const rotatedViewport = useMemo(() => {
-    if(!page) return null;
-    return page.getViewport({ scale, rotation });
-  }, [page, scale, rotation]);
-
-  const unrotatedViewport = useMemo(() => {
+  const baseVp = useMemo(() => {
     if(!page) return null;
     return page.getViewport({ scale, rotation: 0 });
   }, [page, scale]);
 
   const renderTaskRef = useRef<RenderTask | null>(null);
-  const deps = [enabled, page, pageRef.current, canvasRef.current, layerGroupRef.current, dpr, rotatedViewport, unrotatedViewport];
   
   useEffect(() => {
     const canvasEl = canvasRef.current;
     const pageEl = pageRef.current;
     const layerGroupEl = layerGroupRef.current;
 
-    if (!enabled || !page || !canvasEl || !pageEl || !layerGroupEl || !rotatedViewport || !unrotatedViewport) return;
+    if (!enabled || !page || !canvasEl || !pageEl || !layerGroupEl || !baseVp) return;
   
     const ver = ++verRef.current;
     
-    // 1. Set page frame size based on the rotated viewport.
-    syncPageFrameSize(pageEl, rotatedViewport);
-    
-    // 2. Apply CSS rotation to the layer group, using the UNROTATED viewport for transform calculations
-    applyOverlayRotation(layerGroupEl, rotatedViewport);
+    const r = ((rotation % 360) + 360) % 360;
 
-    // 3. Set canvas size based on the unrotated viewport.
+    // 1. Set page frame size
+    const frameW = (r % 180 === 0) ? baseVp.width  : baseVp.height;
+    const frameH = (r % 180 === 0) ? baseVp.height : baseVp.width;
+    pageEl.style.width  = `${frameW}px`;
+    pageEl.style.height = `${frameH}px`;
+    pageEl.style.position = 'relative';
+    pageEl.style.overflow = 'visible';
+    
+    // 2. Set canvas size
     const ctx = canvasEl.getContext('2d')!;
-    const pxW = Math.max(1, Math.floor(unrotatedViewport.width  * dpr));
-    const pxH = Math.max(1, Math.floor(unrotatedViewport.height * dpr));
+    const pxW = Math.max(1, Math.floor(baseVp.width  * dpr));
+    const pxH = Math.max(1, Math.floor(baseVp.height * dpr));
     canvasEl.width  = pxW;
     canvasEl.height = pxH;
-    canvasEl.style.width  = `${unrotatedViewport.width}px`;
-    canvasEl.style.height = `${unrotatedViewport.height}px`;
+    canvasEl.style.width  = `${baseVp.width}px`;
+    canvasEl.style.height = `${baseVp.height}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // 3. Apply rotation to layer group
+    applyOverlayRotation(layerGroupEl, baseVp.width, baseVp.height, r);
 
     renderTaskRef.current?.cancel();
     renderTaskRef.current = null;
@@ -102,7 +88,7 @@ export function usePdfPage(
     const raf = requestAnimationFrame(() => {
       setStatus("rendering");
       // Render using the unrotated viewport
-      const task = page.render({ canvasContext: ctx, viewport: unrotatedViewport });
+      const task = page.render({ canvasContext: ctx, viewport: baseVp });
       renderTaskRef.current = task;
       task.promise.then(() => {
           if (verRef.current === ver) setStatus("done");
@@ -115,13 +101,12 @@ export function usePdfPage(
     });
   
     return () => { cancelAnimationFrame(raf); renderTaskRef.current?.cancel(); };
-  }, deps);
+  }, [enabled, page, pageRef, canvasRef, layerGroupRef, dpr, baseVp, rotation]);
 
-  const depsTL = [enabled, page, textRef.current, unrotatedViewport, rotatedViewport];
-
+  
   useEffect(() => {
     const textLayerEl = textRef.current;
-    if (!enabled || !page || !textLayerEl || !unrotatedViewport || !rotatedViewport) return;
+    if (!enabled || !page || !textLayerEl || !baseVp) return;
 
     let cancelled = false;
     const ver = ++verRef.current;
@@ -137,12 +122,12 @@ export function usePdfPage(
         if (cancelled || verRef.current !== ver) return;
 
         textLayerEl.innerHTML = '';
-        textLayerEl.style.setProperty('--scale-factor', String(unrotatedViewport.scale));
+        textLayerEl.style.setProperty('--scale-factor', String(baseVp.scale));
         
         // Render using the unrotated viewport
         const task = (window as any).pdfjsLib.renderTextLayer({
             container: textLayerEl,
-            viewport: unrotatedViewport,
+            viewport: baseVp,
             textDivs: [],
             textContent,
         });
@@ -152,10 +137,10 @@ export function usePdfPage(
     })();
 
     return () => { cancelled = true; };
-  }, depsTL);
+  }, [enabled, page, textRef, baseVp, disableCombineTextItems]);
 
 
-  return { status, viewport: rotatedViewport, canvasRef, textRef, layerGroupRef };
+  return { status, canvasRef, textRef, layerGroupRef };
 }
 
 /** Page View Component: Provides page dimensions and refs for the hook to use */
