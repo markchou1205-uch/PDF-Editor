@@ -98,3 +98,22 @@ body {
   white-space: pre !important;
   transform-origin: 0% 0% !important;
 }
+
+/* 止血：鎖定 TextLayer 不受外部排版影響 */
+.textLayer { color: red !important; opacity: 1 !important; z-index: 20; }
+.textLayer, .textLayer * {
+  writing-mode: horizontal-tb !important;
+  text-orientation: mixed !important;
+  font-stretch: normal !important;
+  font-kerning: auto !important;
+  letter-spacing: normal !important;
+  line-height: normal !important;
+  -webkit-text-size-adjust: none !important;
+}
+.textLayer > div, .textLayer > span {
+  position: absolute !important;
+  transform-origin: 0 0 !important;
+  white-space: pre !important;
+  width: auto !important;
+  height: auto !important;
+}

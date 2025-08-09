@@ -15,6 +15,17 @@ export type UsePdfPageOpts = {
   debug?: boolean;
 };
 
+// 渲染完成後加一道（防被覆蓋）：
+function hardenTextLayerTransform(root: HTMLElement){
+  root.querySelectorAll<HTMLElement>('div[style*="transform"]').forEach(n=>{
+    const cs = getComputedStyle(n);
+    if (cs.transform && cs.transform !== 'none') n.style.setProperty('transform', cs.transform, 'important');
+    n.style.setProperty('position','absolute','important');
+    n.style.setProperty('transform-origin','0 0','important');
+    n.style.setProperty('white-space','pre','important');
+  });
+}
+
 export function usePdfPage(
   page: PDFPageProxy | null,
   options: UsePdfPageOpts = {}
@@ -90,7 +101,7 @@ useEffect(() => {
             let textContentPromise = textContentCache.get(page);
             if (!textContentPromise) {
                 textContentPromise = page.getTextContent({
-                    includeMarkedContent: true,
+                    disableCombineTextItems: true
                 }) as Promise<TextContentWithStyles>;
                 textContentCache.set(page, textContentPromise);
             }
@@ -109,6 +120,8 @@ useEffect(() => {
             
             if(task.promise) {
               await task.promise;
+              if (cancelled || verRef.current !== ver) return;
+              hardenTextLayerTransform(textLayerEl);
             }
 
             if (cancelled || verRef.current !== ver) return;
