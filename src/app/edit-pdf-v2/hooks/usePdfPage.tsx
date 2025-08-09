@@ -14,6 +14,28 @@ export type UsePdfPageOpts = {
   debug?: boolean;
   disableCombineTextItems?: boolean;
 };
+
+function applyOverlayRotation(el: HTMLElement, viewport: { width:number; height:number; rotation:number }) {
+  const w = viewport.width, h = viewport.height;
+  // 先把容器尺寸設好（90/270 需互換）
+  if (viewport.rotation % 180 === 0) {
+    el.style.width  = `${w}px`;
+    el.style.height = `${h}px`;
+  } else {
+    el.style.width  = `${h}px`;
+    el.style.height = `${w}px`;
+  }
+  el.style.transformOrigin = '0 0';
+
+  // 套與 pdf.js 一致的旋轉＋平移（確保仍貼齊左上角）
+  const r = ((viewport.rotation % 360) + 360) % 360;
+  let t = '';
+  if (r === 0)       t = 'none';
+  else if (r === 90) t = `rotate(90deg) translate(0, -${h}px)`;
+  else if (r === 180)t = `rotate(180deg) translate(-${w}px, -${h}px)`;
+  else if (r === 270)t = `rotate(270deg) translate(-${w}px, 0)`;
+  el.style.transform = t;
+}
   
 export function usePdfPage(
   page: PDFPageProxy | null,
@@ -84,51 +106,57 @@ export function usePdfPage(
 
 // === TextLayer Rendering ===
 const textLayerEl = textRef.current;
-const depsTL = [enabled, page, textLayerEl, viewport?.width, viewport?.height, viewport?.rotation];
+const depsTL = [enabled, page, textLayerEl, viewport?.width, viewport?.height, viewport?.rotation, options?.disableCombineTextItems];
 
 useEffect(() => {
     if (!enabled || !page || !textLayerEl || !viewport) return;
-  
-    let cancelled = false;
-    const ver = ++verRef.current;
-  
-    // A) 容器寬高與頁同步
-    const host = textLayerEl.parentElement as HTMLElement | null;
-    if (host) {
-      host.style.width  = `${viewport.width}px`;
-      host.style.height = `${viewport.height}px`;
-    }
-  
+  let cancelled = false;
+  const ver = ++verRef.current;
+
     (async () => {
-      // 等一幀，確保節點已掛上（避免剛好被替換）
+    try {
+      applyOverlayRotation(textLayerEl, viewport);
+      // 等下一幀，確保節點已掛上（避免剛好被替換）
       await new Promise(r => requestAnimationFrame(() => r(null)));
       if (cancelled || !document.body.contains(textLayerEl)) return;
-  
-      // B) 取文字內容（先走舊 API，最穩）
-      const textContent = await page.getTextContent({
-        includeMarkedContent: false,
-        disableCombineTextItems: options.disableCombineTextItems,
-      });
-      if (cancelled || verRef.current !== ver) return;
-  
-      // C) 就在「要 render」的這一刻才清空
-      textLayerEl.innerHTML = '';
-  
-      const task = (window as any).pdfjsLib.renderTextLayer({
+
+      // 準備 render 參數（先走舊 API，穩定；之後可再切 v4）
+      let args: any = {
         container: textLayerEl,
         viewport,
         textDivs: [],
-        textContent, // 舊 API：一定有 items，不會再炸
-      });
-  
+      };
+      
+        const textContent = await page.getTextContent({
+          includeMarkedContent: false,
+          disableCombineTextItems: options.disableCombineTextItems,
+        });
+        args.textContent = textContent; // ← 保證有 textContent.items
+      
+      if (cancelled || verRef.current !== ver) return;
+
+      // 就在要渲染的這一刻才清空（避免早清）
+      textLayerEl.innerHTML = '';
+
+      const task = (window as any).pdfjsLib.renderTextLayer(args);
       await task.promise;
       if (cancelled || verRef.current !== ver) return;
-  
-      console.log('[TextLayer] children after render =', textLayerEl.children.length);
-    })();
-  
-    return () => { cancelled = true; };
-  }, depsTL);
+
+      // 成功後再做你的後處理（例如鎖 transform、防覆蓋、baseline 微調）
+      // hardenTextLayerTransform(textLayerEl);
+      // applyBaselineFix(textLayerEl, { manualEm: options.baselineEm ?? 0.5 });
+
+      // 簡單驗證
+      console.log('[POST] textLayer children =', textLayerEl.children.length);
+      const first = textLayerEl.querySelector<HTMLElement>('div[style*="transform"]');
+      console.log('[POST] first transform =', first && getComputedStyle(first).transform);
+    } catch (e) {
+      if (!cancelled) console.error('[TextLayer] render failed:', e);
+    }
+  })();
+
+  return () => { cancelled = true; };
+}, depsTL);
 
 
   return { status, viewport, canvasRef, textRef };
@@ -152,12 +180,16 @@ export function PdfPageView(props: {
   const w = viewport?.width ? Math.floor(viewport.width) : 0;
   const h = viewport?.height ? Math.floor(viewport.height) : 0;
 
+  const isRotated = viewport && viewport.rotation % 180 !== 0;
+  const containerWidth = isRotated ? h : w;
+  const containerHeight = isRotated ? w : h;
+
   return (
     <div
       className={className ?? "page"}
       style={{ 
-        width: w, 
-        height: h, 
+        width: containerWidth, 
+        height: containerHeight, 
         position: 'relative',
         ['--scale-factor' as any]: viewport?.scale ?? 1,
       }}
