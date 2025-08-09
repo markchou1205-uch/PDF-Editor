@@ -127,9 +127,11 @@ export function usePdfPage(
         if (cancelled || ver !== versionRef.current) return;
 
         textLayerEl.innerHTML = "";
+        textLayerEl.style.setProperty('--scale-factor', String(viewport.scale));
+        
         // @ts-ignore
         const task = (window as any).pdfjsLib.renderTextLayer({
-          textContent,
+          textContentSource: textContent,
           container: textLayerEl,
           viewport,
           textDivs: [],
@@ -141,7 +143,7 @@ export function usePdfPage(
         setBaselinePx(applied);
         setStatus("done");
       } catch (e:any) {
-        if (e?.name === "RenderingCancelledException") return;
+        if (e?.name === 'RenderingCancelledException') return;
         setStatus("error");
         // console.error(e);
       }
