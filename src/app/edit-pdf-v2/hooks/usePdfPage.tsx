@@ -72,17 +72,17 @@ export function usePdfPage(
   const [baselinePx, setBaselinePx] = useState(0);
 
   const dpr = useMemo(() => (typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, maxDpr) : 1), [maxDpr]);
-  
+
   const verRef = useRef(0);
   const renderTaskRef = useRef<RenderTask | null>(null);
-  
+
   const deps = [enabled, page, canvasEl, textLayerEl, dpr, viewport?.width, viewport?.height, viewport?.rotation, viewport?.scale];
 
     // === Canvas 渲染 ===
     useEffect(() => {
         if (!enabled || !page || !viewport || !canvasEl) return;
         const ver = ++verRef.current;
-        
+
         const hud = options.debug ? mountHud(canvasEl) : () => {};
 
         const ctx = canvasEl.getContext('2d')!;
@@ -94,7 +94,7 @@ export function usePdfPage(
 
         renderTaskRef.current?.cancel();
         renderTaskRef.current = null;
-        
+
         if (options.debug) (window as any).__vp_canvas = viewport;
 
         const raf = requestAnimationFrame(() => {
@@ -124,30 +124,32 @@ export function usePdfPage(
         if (!enabled || !page || !viewport || !textLayerEl) return;
         const ver = ++verRef.current;
         let cancelled = false;
-        
+
         const host = textLayerEl.parentElement as HTMLElement | null;
         if (host) {
             host.style.width  = `${viewport.width}px`;
             host.style.height = `${viewport.height}px`;
             host.style.setProperty('--scale-factor', String(viewport.scale));
         }
-        
+
         if (options.debug) (window as any).__vp_text = viewport;
 
         (async () => {
             try {
-                const textContent = await (
-                    textContentCache.get(page) ?? 
-                    page.getTextContent({
+                if (cancelled) return;
+
+                let textContentPromise = textContentCache.get(page);
+                if (!textContentPromise) {
+                    textContentPromise = page.getTextContent({
                         includeMarkedContent: false,
                         disableCombineTextItems: options.disableCombineTextItems,
-                    })
-                );
+                    });
+                    textContentCache.set(page, textContentPromise);
+                }
 
-                if (cancelled) return;
-                textContentCache.set(page, Promise.resolve(textContent));
-                
-                if (cancelled || verRef.current !== ver) return;
+                const textContent = await textContentPromise;
+
+                if (cancelled || verRef.current !== ver || !textContent) return;
                 
                 textLayerEl.innerHTML = '';
                 
@@ -159,8 +161,6 @@ export function usePdfPage(
                 
                 await task.promise;
                 if (cancelled || verRef.current !== ver) return;
-
-                if (!textContent) return;
 
                 dumpFirstTextNode(textLayerEl);
                 countTransformedDivs(textLayerEl);
@@ -266,7 +266,7 @@ function walkAncestorTransform(el: HTMLElement | null) {
 }
 
 function fontFaceInjected(): boolean {
-  return !!document.querySelector('style[data-pdfjs-fonts]') || 
+  return !!document.querySelector('style[data-pdfjs-fonts]') ||
          !![...document.styleSheets].some(ss=>{
             try { return [...(ss.cssRules||[])].some((r:any)=>r.cssText?.includes('font-face') && r.cssText?.includes('blob:')); }
             catch { return false; }
@@ -285,7 +285,7 @@ function mountHud(host: HTMLElement, id = 'pdf-hud') {
         `;
         document.body.appendChild(div);
     }
-  
+
   return (info: Record<string, any>) => {
     if(!div) return;
     const lines = Object.entries(info).map(([k,v])=>`${k}: ${v}`);
@@ -330,5 +330,3 @@ function dumpFirstTextNode(textLayerEl: HTMLElement) {
     }
     console.groupEnd();
 }
-
-    
