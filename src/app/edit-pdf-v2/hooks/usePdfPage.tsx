@@ -51,13 +51,13 @@ export function usePdfPage(
     const ctx = canvasEl.getContext('2d')!;
     canvasEl.width = Math.floor(viewport.width);
     canvasEl.height = Math.floor(viewport.height);
-    canvasEl.style.width = `${viewport.width / dpr}px`;
-    canvasEl.style.height = `${viewport.height / dpr}px`;
+    canvasEl.style.width = `${Math.floor(viewport.width / dpr)}px`;
+    canvasEl.style.height = `${Math.floor(viewport.height / dpr)}px`;
 
     renderTaskRef.current?.cancel();
     renderTaskRef.current = null;
 
-    (window as any).__vp_canvas = viewport;
+    ;(window as any).__vp_canvas = viewport;
     const raf = requestAnimationFrame(() => {
         const renderContext = {
           canvasContext: ctx,
@@ -81,23 +81,50 @@ useEffect(() => {
 
     (async () => {
         try {
-            const textContent = await page.getTextContent({ disableCombineTextItems });
-            
-            if (cancelled || verRef.current !== ver) return;
+            // 來源：支援 stream 用 stream，否則用 text
+            let src: any;
+            if (typeof page.streamTextContent === 'function') {
+              src = {
+                textContentSource: {
+                  stream: page.streamTextContent({
+                    includeMarkedContent: false, 
+                    disableCombineTextItems: options.disableCombineTextItems,
+                  }),
+                },
+              };
+            } else {
+              const tc = await page.getTextContent({
+                includeMarkedContent: false,
+                disableCombineTextItems: options.disableCombineTextItems,
+              });
+              src = { textContent: tc };
+            }
 
+            // 先把容器尺寸設好（避免 0×0）
+            const host = textLayerEl.parentElement as HTMLElement | null;
+            if (host) {
+              host.style.width  = `${viewport.width / dpr}px`;
+              host.style.height = `${viewport.height / dpr}px`;
+            }
+
+            // 在「要渲染」的這一刻才清空
             textLayerEl.innerHTML = '';
-            
-            (window as any).__vp_text = viewport;
+            ;(window as any).__vp_text = viewport;
+
             const task = (window as any).pdfjsLib.renderTextLayer({
-                container: textLayerEl,
-                viewport,
-                textContent,
+              container: textLayerEl,
+              viewport,              // 與 Canvas 同一個引用（你們已經 OK）
+              textDivs: [],
+              ...src,
             });
-            
+
             await task.promise;
             
             if (cancelled || verRef.current !== ver) return;
             
+            // 驗證：應該 > 0
+            console.log('[POST] textLayer children =', textLayerEl.children.length);
+
             setStatus("done");
 
         } catch (e: any) {
