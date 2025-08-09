@@ -8,6 +8,7 @@ import type { PageInfo } from "../types";
 import { Loader2 } from "lucide-react";
 import { useInView } from "react-intersection-observer";
 import type { EditorMode } from "../page";
+import { cn } from "@/lib/utils";
 
 interface PdfPageProps {
   pdfDoc: PDFDocumentProxy;
@@ -26,6 +27,7 @@ export function PdfPage({
 }: PdfPageProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const textLayerRef = React.useRef<HTMLDivElement>(null);
+  const pageContainerRef = React.useRef<HTMLDivElement>(null);
   const [isRendering, setIsRendering] = React.useState(false);
   
   const { ref: inViewRef, inView } = useInView({
@@ -52,6 +54,12 @@ export function PdfPage({
         
         const dpr = window.devicePixelRatio || 1;
         const viewport = pageProxy.getViewport({ scale, rotation });
+
+        const pageContainer = pageContainerRef.current;
+        if(pageContainer) {
+            pageContainer.style.width = `${viewport.width}px`;
+            pageContainer.style.height = `${viewport.height}px`;
+        }
         
         // --- Canvas Rendering ---
         const canvas = canvasRef.current;
@@ -77,8 +85,9 @@ export function PdfPage({
         const textLayerDiv = textLayerRef.current;
         if (textLayerDiv) {
             textLayerDiv.innerHTML = ''; // Clear previous
-            textLayerDiv.style.width = `${viewport.width}px`;
-            textLayerDiv.style.height = `${viewport.height}px`;
+            
+            // Set the required CSS variable for renderTextLayer
+            textLayerDiv.style.setProperty('--scale-factor', String(scale));
 
             const textContent = await pageProxy.getTextContent();
             if (isCancelled) return;
@@ -98,6 +107,7 @@ export function PdfPage({
         if (!isCancelled) {
           setIsRendering(false);
         }
+        pageProxy?.cleanup();
       }
     };
 
@@ -106,46 +116,40 @@ export function PdfPage({
     return () => {
       isCancelled = true;
       renderTask?.cancel();
-      pageProxy?.cleanup();
     };
   }, [inView, pdfDoc, pageNumber, scale, rotation]);
 
-  const isTextSelectMode = editorMode === 'select' && children === null;
+  const isTextSelectMode = editorMode === 'select';
 
   return (
     <div 
-      ref={inViewRef}
-      id={`page-${pageNumber}`}
+      ref={pageContainerRef}
       className="relative bg-white shadow-lg"
-      style={{
-          width: canvasRef.current?.style.width,
-          height: canvasRef.current?.style.height
-      }}
     >
-        <canvas ref={canvasRef} className="z-10" />
-        <div 
-            ref={textLayerRef} 
-            className="textLayer z-20"
-            style={{
-                position: 'absolute',
-                left: 0,
-                top: 0,
-                pointerEvents: isTextSelectMode ? 'auto' : 'none',
-                userSelect: isTextSelectMode ? 'text' : 'none',
-            }}
-        />
-        <div 
-            className="z-30"
-            style={{
-                position: 'absolute',
-                left: 0,
-                top: 0,
-                width: '100%',
-                height: '100%',
-                pointerEvents: isTextSelectMode ? 'none' : 'auto',
-            }}
-        >
-            {children}
+        <div ref={inViewRef}>
+            <canvas ref={canvasRef} className="z-10 absolute top-0 left-0" />
+            <div 
+                ref={textLayerRef} 
+                className={cn("textLayer z-20", isTextSelectMode ? 'pointer-events-auto' : 'pointer-events-none')}
+                style={{
+                    position: 'absolute',
+                    left: 0,
+                    top: 0,
+                }}
+            />
+            <div 
+                className="z-30"
+                style={{
+                    position: 'absolute',
+                    left: 0,
+                    top: 0,
+                    width: '100%',
+                    height: '100%',
+                    pointerEvents: isTextSelectMode ? 'none' : 'auto',
+                }}
+            >
+                {children}
+            </div>
         </div>
       {isRendering && (
           <div className="absolute inset-0 bg-white/50 flex items-center justify-center z-50">
