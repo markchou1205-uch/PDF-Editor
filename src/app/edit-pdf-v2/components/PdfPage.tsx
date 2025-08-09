@@ -28,7 +28,6 @@ function TextLayer({ textContent, scale, isInteractive }: {textContent: TextCont
             !isInteractive && "pointer-events-none"
         )}>
             {textContent.items.map((item: any, idx) => {
-                const viewport = textContent.transform.map(t => t * scale);
                  
                 const style: React.CSSProperties = {
                     left: `${item.transform[4] * scale}px`,
