@@ -570,7 +570,7 @@ export default function EditPdfPage() {
                 />
                 
                 <div className="flex-1 relative">
-                    {viewMode === 'editor' && (
+                    {viewMode === 'editor' ? (
                         <div 
                             ref={mainContainerRef} 
                             className="absolute inset-0 overflow-auto bg-secondary p-4 md:p-8"
@@ -585,10 +585,11 @@ export default function EditPdfPage() {
                                     key={pageInfo.pageNumber}
                                     pdfDoc={pdfDoc}
                                     pageInfo={pageInfo}
+                                    index={index}
                                     scale={scale}
                                     isTextSelectable={isTextSelectable}
                                     textContent={textContentCache.get(index)}
-                                    onTextContentLoad={(content) => handleSetTextContent(index, content)}
+                                    onTextContentLoad={handleSetTextContent}
                                     onMouseDown={(e) => handlePageMouseDown(e, index)}
                                     onMouseMove={handlePageMouseMove}
                                 >
@@ -644,9 +645,7 @@ export default function EditPdfPage() {
                             ))}
                             </div>
                         </div>
-                    )}
-
-                    {viewMode === 'thumbnail' && (
+                    ) : (
                         <ThumbnailGrid
                             pdfDoc={pdfDoc}
                             pageInfos={pageInfos}
@@ -657,30 +656,31 @@ export default function EditPdfPage() {
                             onTogglePageSelection={(index) => dispatch({ type: 'TOGGLE_PAGE_SELECTION', payload: index })}
                         />
                     )}
-
-                    {activeTextBox && (
-                        <FloatingToolbar
-                            textBox={activeTextBox}
-                            onStyleChange={() => {
-                                if (!activeTextBoxId || !editorRef.current) return;
-                                const newContent = editorRef.current.innerHTML;
-                                dispatch({ type: 'UPDATE_TEXTBOX', payload: { id: activeTextBoxId, props: { content: newContent } } });
-                            }}
-                            editorRef={editorRef}
-                        />
-                    )}
-                    {activeShape && (
-                        <FloatingShapeToolbar
-                            shape={activeShape}
-                            onStyleChange={(newStyles) => dispatch({ type: 'UPDATE_SHAPE', payload: { id: activeShape.id, props: newStyles } })}
-                        />
-                    )}
-                    {activeImage && (
-                        <FloatingImageToolbar
-                            image={activeImage}
-                            onUpdate={(props) => dispatch({ type: 'UPDATE_IMAGE', payload: { id: activeImage.id, props } })}
-                        />
-                    )}
+                    <div className="absolute top-20 left-1/2 -translate-x-1/2 z-40">
+                      {activeTextBox && (
+                          <FloatingToolbar
+                              textBox={activeTextBox}
+                              onStyleChange={() => {
+                                  if (!activeTextBoxId || !editorRef.current) return;
+                                  const newContent = editorRef.current.innerHTML;
+                                  dispatch({ type: 'UPDATE_TEXTBOX', payload: { id: activeTextBoxId, props: { content: newContent } } });
+                              }}
+                              editorRef={editorRef}
+                          />
+                      )}
+                      {activeShape && (
+                          <FloatingShapeToolbar
+                              shape={activeShape}
+                              onStyleChange={(newStyles) => dispatch({ type: 'UPDATE_SHAPE', payload: { id: activeShape.id, props: newStyles } })}
+                          />
+                      )}
+                      {activeImage && (
+                          <FloatingImageToolbar
+                              image={activeImage}
+                              onUpdate={(props) => dispatch({ type: 'UPDATE_IMAGE', payload: { id: activeImage.id, props } })}
+                          />
+                      )}
+                    </div>
                 </div>
 
                  <PaginationControls
@@ -720,6 +720,7 @@ export default function EditPdfPage() {
 // Memoized page container to prevent re-rendering of all pages on interaction
 const PageContainer = React.memo(function PageContainer({
     pageInfo,
+    index,
     pdfDoc,
     scale,
     isTextSelectable,
@@ -730,11 +731,12 @@ const PageContainer = React.memo(function PageContainer({
     children,
 }: {
     pageInfo: PageInfo;
+    index: number;
     pdfDoc: PDFDocumentProxy;
     scale: number;
     isTextSelectable: boolean;
     textContent: TextContent | undefined;
-    onTextContentLoad: (content: TextContent) => void;
+    onTextContentLoad: (pageIndex: number, content: TextContent) => void;
     onMouseDown: (e: React.MouseEvent<HTMLDivElement>) => void;
     onMouseMove: (e: React.MouseEvent<HTMLDivElement>) => void;
     children: React.ReactNode;
@@ -745,14 +747,15 @@ const PageContainer = React.memo(function PageContainer({
     });
 
     const isRotated = pageInfo.rotation % 180 !== 0;
-    const cssWidth = (isRotated ? pageInfo.height : pageInfo.width) / (2 * (window.devicePixelRatio || 1)) * scale;
-    const cssHeight = (isRotated ? pageInfo.width : pageInfo.height) / (2 * (window.devicePixelRatio || 1)) * scale;
-
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const cssWidth = (isRotated ? pageInfo.height : pageInfo.width) / (2 * dpr) * scale;
+    const cssHeight = (isRotated ? pageInfo.width : pageInfo.height) / (2 * dpr) * scale;
+    
     return (
         <div
             ref={inViewRef}
             id={`page-container-${pageInfo.pageNumber}`}
-            className="mb-4 relative bg-white shadow-lg"
+            className="page"
             style={{ 
                 width: cssWidth, 
                 height: cssHeight,
@@ -770,7 +773,7 @@ const PageContainer = React.memo(function PageContainer({
                     scale={scale}
                     isTextSelectable={isTextSelectable}
                     textContent={textContent}
-                    onTextContentLoad={onTextContentLoad}
+                    onTextContentLoad={(content) => onTextContentLoad(index, content)}
                 >
                     {children}
                 </PdfPage>

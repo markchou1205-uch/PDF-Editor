@@ -71,6 +71,31 @@ body {
   }
 }
 
-.textLayer > span {
-  color: red !important;
+.page {
+  position: relative;
+  overflow: hidden;
+  contain: layout paint size;
+  overflow-anchor: none;
+}
+.canvasLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+}
+.textLayer {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  user-select: text;
+  z-index: 20;
+  color: red; /* For debugging alignment */
+}
+.textLayer > span, .textLayer > div {
+  position: absolute !important;
+  white-space: pre !important;
+  transform-origin: 0 0 !important;
+  /* Prohibit properties that destroy positioning/wrapping/alignment */
+  text-align: initial !important;
+  line-height: normal !important;
+  letter-spacing: normal !important;
 }
