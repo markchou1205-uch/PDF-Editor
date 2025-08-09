@@ -62,7 +62,7 @@ type EditorAction =
   | { type: 'SET_PAGE_INFO'; payload: { index: number; info: PageInfo } }
   | { type: 'SET_EDITOR_MODE'; payload: { mode: EditorMode; shapeType?: Shape['type'] } }
   | { type: 'START_DRAWING_SHAPE'; payload: { pageIndex: number; x: number; y: number } }
-  | { type: 'UPDATE_DRAWING_SHAPE'; payload: { x: number; y: number } }
+  | { type: 'UPDATE_DRAWING_SHAPE'; payload: { pageIndex: number; x: number; y: number } }
   | { type: 'FINISH_DRAWING_SHAPE' }
   | { type: 'ADD_TEXTBOX'; payload: { pageIndex: number; x: number; y: number } }
   | { type: 'UPDATE_TEXTBOX'; payload: { id: string; props: Partial<TextBox> } }
@@ -381,19 +381,7 @@ export default function EditPdfPage() {
     dispatch({ type: 'DESELECT_ALL' });
   }
 
-  const handlePageMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    const pageContainer = (e.target as HTMLElement)?.closest('div[id^="page-container-"]');
-    if (!pageContainer) return;
-    const pageId = pageContainer.id.split('-').pop();
-    if (!pageId) return;
-    const pageIndex = parseInt(pageId, 10) - 1;
-
-    const pageCanvasContainer = pageContainer.querySelector('div[id^="page-"] > div');
-    if(!pageCanvasContainer) return;
-    const rect = pageCanvasContainer.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / scale;
-    const y = (e.clientY - rect.top) / scale;
-
+  const handleCanvasMouseDown = (pageIndex: number, x: number, y: number) => {
     if (editorMode === 'text') {
       dispatch({ type: 'ADD_TEXTBOX', payload: { pageIndex, x, y } });
     } else if (editorMode === 'shape' && drawingShape) {
@@ -404,46 +392,21 @@ export default function EditPdfPage() {
     }
   };
   
-  const handleGlobalMouseMove = (e: MouseEvent) => {
+  const handleCanvasMouseMove = (pageIndex: number, x: number, y: number) => {
     if (!isDrawingRef.current || !drawingShape) return;
     
-    // Find which page the mouse is currently over
-    const pageContainer = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement)?.closest('div[id^="page-container-"]');
-    if (!pageContainer) return; 
-    
-    const pageId = pageContainer.id.split('-').pop();
-    if (!pageId) return;
-    const pageIndex = parseInt(pageId, 10) - 1;
-
-    const pageCanvasContainer = pageContainer.querySelector('div[id^="page-"] > div');
-    if (!pageCanvasContainer) return;
-
-    const rect = pageCanvasContainer.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / scale;
-    const y = (e.clientY - rect.top) / scale;
-    
     if (state.drawingShape?.pageIndex === -1 || state.drawingShape?.pageIndex === pageIndex) {
-      dispatch({ type: 'UPDATE_DRAWING_SHAPE', payload: { x, y } });
+      dispatch({ type: 'UPDATE_DRAWING_SHAPE', payload: { pageIndex, x, y } });
     }
   };
   
-  const handleGlobalMouseUp = () => {
+  const handleCanvasMouseUp = () => {
      if(isDrawingRef.current) {
        dispatch({ type: 'FINISH_DRAWING_SHAPE' });
      }
      isDrawingRef.current = false;
   }
   
-  React.useEffect(() => {
-    window.addEventListener('mousemove', handleGlobalMouseMove);
-    window.addEventListener('mouseup', handleGlobalMouseUp);
-    
-    return () => {
-        window.removeEventListener('mousemove', handleGlobalMouseMove);
-        window.removeEventListener('mouseup', handleGlobalMouseUp);
-    };
-  }, [scale, drawingShape]);
-
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -461,10 +424,9 @@ export default function EditPdfPage() {
       };
       reader.readAsDataURL(file);
     }
-    e.target.value = ""; // Reset file input
+    if (e.target) e.target.value = ""; 
   };
 
-  // Effect to handle scroll-based active page detection
   React.useEffect(() => {
     const container = mainContainerRef.current;
     if (!container || pageInfos.length === 0 || viewMode !== 'editor') return;
@@ -580,7 +542,6 @@ export default function EditPdfPage() {
                     ref={mainContainerRef} 
                     className="flex-1 overflow-auto bg-secondary p-4 md:p-8"
                     style={{cursor: getCursor()}}
-                    onMouseDown={handlePageMouseDown}
                   >
                     <div className="flex flex-col items-center">
                       {pageInfos.map((pageInfo, index) => (
@@ -593,6 +554,10 @@ export default function EditPdfPage() {
                             pdfDoc={pdfDoc}
                             pageInfo={pageInfo}
                             scale={scale}
+                            onCanvasMouseDown={handleCanvasMouseDown}
+                            onCanvasMouseMove={handleCanvasMouseMove}
+                            onCanvasMouseUp={handleCanvasMouseUp}
+                            isDrawing={isDrawingRef.current}
                           >
                            <div className="absolute top-0 left-0 w-full h-full pointer-events-none">
                                 {images.filter(img => img.pageIndex === index).map(img => (
@@ -694,3 +659,5 @@ export default function EditPdfPage() {
     </div>
   );
 }
+
+    
