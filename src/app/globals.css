@@ -75,9 +75,6 @@ body {
   position: relative;
   overflow: hidden;
   contain: layout paint size;
-  overflow-anchor: none;
-  width:  var(--vw);
-  height: var(--vh);
   box-shadow: 0 0 10px rgba(0,0,0,0.1);
   margin-bottom: 1rem;
 }
@@ -86,20 +83,21 @@ body {
   inset: 0;
   z-index: 10;
 }
+
 .textLayer {
   position: absolute;
   inset: 0;
   transform-origin: 0 0;
   user-select: text;
   z-index: 20;
-  color: red; /* For debugging alignment */
+  color: var(--textlayer-color, red);
   --baseline-fix: 0px;
 }
 .textLayer[data-baseline-fix="true"] {
   transform: translateY(var(--baseline-fix));
 }
-.textLayer > span,
-.textLayer > div {
+.textLayer span,
+.textLayer div {
   position: absolute !important;
   white-space: pre !important;
   transform-origin: 0 0 !important;
@@ -110,6 +108,7 @@ body {
   text-align: initial !important;
   text-transform: none !important;
 }
+
 .annotationLayer {
     position: absolute;
     inset: 0;
