@@ -34,6 +34,7 @@ export function PdfPage({
     const [viewport, setViewport] = React.useState<PageViewport | null>(null);
     
     const renderTaskRef = React.useRef<RenderTask | null>(null);
+    const textRenderTaskRef = React.useRef<{ promise: Promise<void> } | null>(null);
     const isTextRendering = React.useRef(false);
 
     const { pageNumber, rotation } = pageInfo;
@@ -92,6 +93,7 @@ export function PdfPage({
                         if (textContent) {
                             isTextRendering.current = true;
                             textLayerDiv.innerHTML = '';
+                            textLayerDiv.style.setProperty('--scale-factor', String(newViewport.scale));
                             
                             const textRenderTask = pdfjs.renderTextLayer({
                                 textContentSource: textContent,
