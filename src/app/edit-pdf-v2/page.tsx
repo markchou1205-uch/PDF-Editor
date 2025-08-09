@@ -564,7 +564,7 @@ export default function EditPdfPage() {
                             {pageInfos.map((pageInfo, index) => {
                                 const viewport = viewports[index];
                                 return (
-                                <div key={`${pageInfo.pageNumber}`} data-index={index} className="my-4 relative" onMouseDown={(e) => handlePageMouseDown(e, index)}
+                                <div key={`${pageInfo.pageNumber}`} data-index={index} className="my-4" onMouseDown={(e) => handlePageMouseDown(e, index)}
                                 >
                                     <PdfPageView
                                         page={pageProxies.get(index) ?? null}

@@ -106,12 +106,16 @@ export function usePdfPage(
       renderTaskRef.current = task;
       task.promise.finally(() => {
         if (verRef.current === ver) renderTaskRef.current = null;
-      }).catch(() => {});
+      }).catch((error) => {
+          if (error?.name !== 'RenderingCancelledException') {
+            console.error("Canvas rendering error:", error);
+          }
+      });
     });
   
     return () => { cancelAnimationFrame(raf); renderTaskRef.current?.cancel(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps]);
+  }, [...deps, canvasEl]);
 
   // TextLayer render
   useEffect(() => {
@@ -120,43 +124,43 @@ export function usePdfPage(
     let cancelled = false;
 
     (async () => {
-        try {
-            setStatus("rendering");
-            const cached =
-            textContentCache.get(page!) ??
-            page!.getTextContent({ includeMarkedContent: true, disableCombineTextItems });
-            textContentCache.set(page!, cached);
-            const textContent = await cached;
-            if (cancelled || verRef.current !== ver) return;
+      try {
+        setStatus("rendering");
+        const cached =
+        textContentCache.get(page!) ??
+        page!.getTextContent({ includeMarkedContent: true, disableCombineTextItems });
+        textContentCache.set(page!, cached);
+        const textContent = await cached;
+        if (cancelled || verRef.current !== ver) return;
 
-            textLayerEl.innerHTML = "";
-            textLayerEl.style.setProperty("--scale-factor", String(viewport.scale));
-            // @ts-ignore
-            const task = (window as any).pdfjsLib.renderTextLayer({
-                textContentSource: textContent,
-                container: textLayerEl,
-                viewport,
-                textDivs: [],
-            });
-            await task.promise;
-            if (cancelled || verRef.current !== ver) return;
-            
-            hardenTextLayer(textLayerEl);
-            debugTextLayer(textLayerEl);
-            const applied = applyBaselineFix(textLayerEl, textContent, baselineEm);
-            setBaselinePx(applied);
-            setStatus("done");
-        } catch (e:any) {
-            if (e?.name !== 'RenderingCancelledException') {
-                console.error("TextLayer rendering error:", e);
-                setStatus("error");
-            }
+        textLayerEl.innerHTML = "";
+        textLayerEl.style.setProperty("--scale-factor", String(viewport.scale));
+        // @ts-ignore
+        const task = (window as any).pdfjsLib.renderTextLayer({
+            textContentSource: textContent,
+            container: textLayerEl,
+            viewport,
+            textDivs: [],
+        });
+        await task.promise;
+        if (cancelled || verRef.current !== ver) return;
+        
+        hardenTextLayer(textLayerEl);
+        debugTextLayer(textLayerEl);
+        const applied = applyBaselineFix(textLayerEl, textContent, baselineEm);
+        setBaselinePx(applied);
+        setStatus("done");
+      } catch (e:any) {
+        if (e?.name !== 'RenderingCancelledException') {
+            console.error("TextLayer rendering error:", e);
+            setStatus("error");
         }
+      }
     })();
 
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps]);
+  }, [...deps, textLayerEl]);
 
   return { status, baselinePx, dpr };
 }
