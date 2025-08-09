@@ -78,6 +78,8 @@ body {
   overflow-anchor: none;
   width:  var(--vw);
   height: var(--vh);
+  box-shadow: 0 0 10px rgba(0,0,0,0.1);
+  margin-bottom: 1rem;
 }
 .canvasLayer {
   position: absolute;
@@ -91,6 +93,10 @@ body {
   user-select: text;
   z-index: 20;
   color: red; /* For debugging alignment */
+  --baseline-fix: 0px;
+}
+.textLayer[data-baseline-fix="true"] {
+  transform: translateY(var(--baseline-fix));
 }
 .textLayer > span, .textLayer > div {
   position: absolute !important;

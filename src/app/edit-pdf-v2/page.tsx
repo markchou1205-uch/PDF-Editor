@@ -12,7 +12,7 @@ import { EditorHeader } from "./components/EditorHeader";
 import { PdfPage } from "./components/PdfPage";
 import { extractPageInfos } from "./lib/pdf-loader";
 import { rotatePage as rotatePageLogic } from "./lib/page-rotator";
-import type { PageInfo, TextBox, Shape, ImageObject, TextContent } from "./types";
+import type { PageInfo, TextBox, Shape, ImageObject, TextContentWithStyles } from "./types";
 import { Loader2, UploadCloud } from "lucide-react";
 import { PaginationControls } from "./components/PaginationControls";
 import { EditorToolbar } from "./components/EditorToolbar";
@@ -55,7 +55,7 @@ type EditorState = {
   pendingImage: { src: string; width: number; height: number; } | null;
   isDrawing: boolean;
   isManipulatingObject: boolean;
-  textContentCache: Map<number, TextContent>;
+  textContentCache: Map<number, TextContentWithStyles>;
 };
 
 type EditorAction =
@@ -87,7 +87,7 @@ type EditorAction =
   | { type: 'TOGGLE_PAGE_SELECTION'; payload: number }
   | { type: 'START_MANIPULATING_OBJECT' }
   | { type: 'STOP_MANIPULATING_OBJECT' }
-  | { type: 'SET_TEXT_CONTENT'; payload: { pageIndex: number; content: TextContent } };
+  | { type: 'SET_TEXT_CONTENT'; payload: { pageIndex: number; content: TextContentWithStyles } };
 
 
 const initialState: EditorState = {
@@ -534,7 +534,7 @@ export default function EditPdfPage() {
 
   const isTextSelectable = editorMode === 'select' && !isManipulatingObject;
 
-  const handleSetTextContent = React.useCallback((pageIndex: number, content: TextContent) => {
+  const handleSetTextContent = React.useCallback((pageIndex: number, content: TextContentWithStyles) => {
     dispatch({ type: 'SET_TEXT_CONTENT', payload: { pageIndex, content } });
   }, []);
 
@@ -580,7 +580,7 @@ export default function EditPdfPage() {
                             style={{ overscrollBehavior: 'contain' }}
                         >
                             <div 
-                                className="flex flex-col items-center"
+                                className="flex flex-col items-center gap-4"
                                 style={{cursor: getCursor()}}
                             >
                             {pageInfos.map((pageInfo, index) => (
@@ -659,7 +659,7 @@ export default function EditPdfPage() {
                             onTogglePageSelection={(index) => dispatch({ type: 'TOGGLE_PAGE_SELECTION', payload: index })}
                         />
                     )}
-                    <div className="absolute top-20 left-1/2 -translate-x-1/2 z-40">
+                    <div className="absolute top-0 left-1/2 -translate-x-1/2 z-40">
                       {activeTextBox && (
                           <FloatingToolbar
                               textBox={activeTextBox}
@@ -738,8 +738,8 @@ const PageContainer = React.memo(function PageContainer({
     pdfDoc: PDFDocumentProxy;
     scale: number;
     isTextSelectable: boolean;
-    textContent: TextContent | undefined;
-    onTextContentLoad: (pageIndex: number, content: TextContent) => void;
+    textContent: TextContentWithStyles | undefined;
+    onTextContentLoad: (pageIndex: number, content: TextContentWithStyles) => void;
     onMouseDown: (e: React.MouseEvent<HTMLDivElement>) => void;
     onMouseMove: (e: React.MouseEvent<HTMLDivElement>) => void;
     children: React.ReactNode;

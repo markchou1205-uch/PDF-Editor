@@ -1,5 +1,5 @@
 
-import type { TextContent as PdfjsTextContent } from 'pdfjs-dist/types/src/display/api';
+import type { TextContent as PdfjsTextContent, TextItem } from 'pdfjs-dist/types/src/display/api';
 import type { PageViewport } from 'pdfjs-dist/types/src/display/display_utils';
 
 export interface PageInfo {
@@ -33,7 +33,7 @@ export interface TextBox {
 }
 
 export interface Shape {
-    id: string;
+    id:string;
     type: 'line' | 'arrow' | 'rectangle' | 'circle' | 'triangle' | 'freehand';
     pageIndex: number;
     points: {x: number, y: number}[];
@@ -58,7 +58,17 @@ export interface ImageObject {
   originalHeight: number;
 }
 
-// Augment the pdf.js TextContent type to include the viewport
+// Base TextContent from pdf.js
 export interface TextContent extends PdfjsTextContent {
   viewport: PageViewport;
+}
+
+// TextContent that includes style information for baseline correction.
+export interface TextContentWithStyles extends TextContent {
+  styles?: Record<string, {
+      ascent?: number;
+      descent?: number;
+      fontSize?: number;
+      [key: string]: any;
+  }>
 }

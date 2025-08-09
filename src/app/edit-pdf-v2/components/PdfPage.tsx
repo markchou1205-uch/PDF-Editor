@@ -3,9 +3,10 @@
 
 import * as React from "react";
 import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy, type PageViewport } from "pdfjs-dist";
-import type { PageInfo, TextContent } from "../types";
+import type { PageInfo, TextContentWithStyles } from "../types";
 import { Loader2 } from "lucide-react";
 import * as pdfjs from "pdfjs-dist";
+import { applyBaselineFix } from "../lib/applyBaselineFix";
 
 interface PdfPageProps {
     pdfDoc: PDFDocumentProxy;
@@ -13,8 +14,8 @@ interface PdfPageProps {
     scale: number;
     inView: boolean;
     isTextSelectable: boolean;
-    textContent: TextContent | undefined;
-    onTextContentLoad: (content: TextContent) => void;
+    textContent: TextContentWithStyles | undefined;
+    onTextContentLoad: (content: TextContentWithStyles) => void;
     children: React.ReactNode;
 }
 
@@ -33,7 +34,6 @@ export function PdfPage({
     const [viewport, setViewport] = React.useState<PageViewport | null>(null);
     
     const renderTaskRef = React.useRef<RenderTask | null>(null);
-    const textRenderTaskRef = React.useRef<any | null>(null);
     const isTextRendering = React.useRef(false);
 
     const { pageNumber, rotation } = pageInfo;
@@ -80,14 +80,10 @@ export function PdfPage({
                 
                 // Render Text Layer
                 if (textLayerDiv && !isTextRendering.current) {
-                    if (textRenderTaskRef.current) {
-                        textRenderTaskRef.current.cancel();
-                    }
-
                     try {
-                        let textContent = cachedTextContent;
+                        let textContent: TextContentWithStyles | null = cachedTextContent ?? null;
                         if (!textContent) {
-                            const newContent = await pageProxy.getTextContent() as TextContent;
+                            const newContent = await pageProxy.getTextContent({ includeMarkedContent: true }) as TextContentWithStyles;
                             if (isCancelled) return;
                             onTextContentLoad(newContent);
                             textContent = newContent;
@@ -96,16 +92,16 @@ export function PdfPage({
                         if (textContent) {
                             isTextRendering.current = true;
                             textLayerDiv.innerHTML = '';
-                            textLayerDiv.style.setProperty('--scale-factor', String(scale));
                             
-                            textRenderTaskRef.current = pdfjs.renderTextLayer({
+                            const textRenderTask = pdfjs.renderTextLayer({
                                 textContentSource: textContent,
                                 container: textLayerDiv,
                                 viewport: newViewport,
                                 textDivs: [],
                             });
 
-                            await textRenderTaskRef.current.promise;
+                            await textRenderTask.promise;
+                            applyBaselineFix(textLayerDiv, { textContent, manualEm: 0.5 });
                         }
                     } catch(e: any) {
                         if (e.name !== 'RenderingCancelledException') {
@@ -134,9 +130,6 @@ export function PdfPage({
             if (renderTaskRef.current) {
                 renderTaskRef.current.cancel();
             }
-            if (textRenderTaskRef.current) {
-                textRenderTaskRef.current.cancel();
-            }
         };
     }, [pdfDoc, pageNumber, scale, rotation, inView, cachedTextContent, onTextContentLoad]);
 
@@ -161,6 +154,7 @@ export function PdfPage({
                     />
                     <div
                         className="annotationLayer"
+                        style={{width: cssWidth, height: cssHeight}}
                     >
                         {children}
                     </div>
