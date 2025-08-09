@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PDFPageProxy, PageViewport, RenderTask } from 'pdfjs-dist/types/src/display/api';
 import type { TextContentWithStyles } from "../types";
-import { hardenTextLayer, debugTextLayer } from '../lib/debug-utils';
+import { hardenTextLayer } from '../lib/debug-utils';
 
 
 const textContentCache = new WeakMap<PDFPageProxy, Promise<TextContentWithStyles>>();
@@ -15,8 +15,9 @@ function median(a: number[]) {
   return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : 0;
 }
 
-function applyBaselineFix(el: HTMLElement, textContent: TextContentWithStyles, manualEm = 0.5) {
+function applyBaselineFix(el: HTMLElement, opts: { textContent: TextContentWithStyles; manualEm: number }) {
   let fixPx: number | null = null;
+  const { textContent, manualEm } = opts;
   const styles = textContent?.styles;
   if (styles && typeof styles === "object") {
     const shifts: number[] = [];
@@ -39,6 +40,7 @@ function applyBaselineFix(el: HTMLElement, textContent: TextContentWithStyles, m
   return applied;
 }
 
+
 export type UsePdfPageOpts = {
   /** 可視範圍內才渲染（虛擬滾動） */
   enabled?: boolean;
@@ -50,6 +52,8 @@ export type UsePdfPageOpts = {
   baselineEm?: number;
   /** 是否拆分 text items（空白較忠實，DOM 較多） */
   disableCombineTextItems?: boolean;
+  /** 開啟偵錯模式 */
+  debug?: boolean;
 };
 
 export function usePdfPage(
@@ -82,13 +86,10 @@ export function usePdfPage(
   // === Canvas 渲染 ===
   useEffect(() => {
     if (!enabled || !page || !viewport || !canvasEl) return;
-  
     const ver = ++verRef.current;
-    // 先取消舊任務
-    renderTaskRef.current?.cancel();
-    renderTaskRef.current = null;
   
-    // **先更新尺寸**（寬高換位時尤為重要）
+    const hud = opts.debug ? mountHud(canvasEl) : () => {};
+  
     const ctx = canvasEl.getContext('2d')!;
     canvasEl.width  = Math.floor(viewport.width * dpr);
     canvasEl.height = Math.floor(viewport.height * dpr);
@@ -96,13 +97,28 @@ export function usePdfPage(
     canvasEl.style.height = `${viewport.height}px`;
     ctx.setTransform(dpr,0,0,dpr,0,0);
   
-    // 下一幀啟動新渲染
+    renderTaskRef.current?.cancel();
+    renderTaskRef.current = null;
+  
+    if (opts.debug) (window as any).__vp_canvas = viewport;
+  
     const raf = requestAnimationFrame(() => {
-      const task = page.render({ canvasContext: ctx, viewport /* ← 同一個 vp */ });
+      const task = page.render({ canvasContext: ctx, viewport });
       renderTaskRef.current = task;
       task.promise.finally(() => {
         if (verRef.current === ver) renderTaskRef.current = null;
-      }).catch(() => {});
+        if (opts.debug) {
+          const ancestors = walkAncestorTransform(canvasEl);
+          hud({
+            ver,
+            canvas: `${viewport.width}x${viewport.height}@${dpr}`,
+            rotation: viewport.rotation ?? 0,
+            fontFace: fontFaceInjected(),
+            ancestorTf: ancestors.length ? 'YES' : 'no',
+          });
+          if (ancestors.length) console.warn('[PDF DEBUG] Ancestor transform detected:\n' + ancestors.join('\n'));
+        }
+      }).catch(()=>{});
     });
   
     return () => { cancelAnimationFrame(raf); renderTaskRef.current?.cancel(); };
@@ -111,52 +127,74 @@ export function usePdfPage(
   // === TextLayer 渲染 ===
   useEffect(() => {
     if (!enabled || !page || !viewport || !textLayerEl) return;
-  
     const ver = ++verRef.current;
     let cancelled = false;
   
-    // **確保容器尺寸也更新**（避免被裁切/錯位）
     const host = textLayerEl.parentElement as HTMLElement | null;
     if (host) {
       host.style.width  = `${viewport.width}px`;
       host.style.height = `${viewport.height}px`;
       host.style.setProperty('--scale-factor', String(viewport.scale));
     }
-  
-    (async () => {
-      try {
-        setStatus("rendering");
-        // textContent 可以快取；與 rotation 無關
-        const cached = textContentCache.get(page) ??
-          page.getTextContent({ includeMarkedContent: true, disableCombineTextItems });
-        textContentCache.set(page, cached);
-        const textContent = await cached;
-        if (cancelled || verRef.current !== ver) return;
     
-        // **在即將渲染的這一刻才清空**
-        textLayerEl.innerHTML = '';
-    
-        // 使用「同一個」 viewport
-        const task = (window as any).pdfjsLib.renderTextLayer({
-          textContent, container: textLayerEl, viewport, textDivs: [],
-        });
-    
-        await task.promise;
-        if (cancelled || verRef.current !== ver) return;
+    if (opts.debug) (window as any).__vp_text = viewport;
 
-        hardenTextLayer(textLayerEl);
-        // debugTextLayer(textLayerEl);
-    
-        // 基線微調（可留可去）
-        const applied = applyBaselineFix(textLayerEl, textContent, baselineEm);
-        setBaselinePx(applied);
-        setStatus("done");
-      } catch (e:any) {
-        if (e?.name !== 'RenderingCancelledException') {
-            console.error("TextLayer rendering error:", e);
-            setStatus("error");
+    (async () => {
+        try {
+            setStatus("rendering");
+            const cached = textContentCache.get(page) ??
+            page.getTextContent({ includeMarkedContent: true, disableCombineTextItems });
+            textContentCache.set(page, cached);
+            const textContent = await cached;
+            if (cancelled || verRef.current !== ver) return;
+
+            textLayerEl.innerHTML = '';
+        
+            const task = (window as any).pdfjsLib.renderTextLayer({
+            textContent, container: textLayerEl, viewport, textDivs: [],
+            });
+        
+            await task.promise;
+            if (cancelled || verRef.current !== ver) return;
+
+            hardenTextLayer(textLayerEl);
+        
+            const applied = applyBaselineFix(textLayerEl, { textContent, manualEm: baselineEm });
+            setBaselinePx(applied);
+            setStatus("done");
+            
+            if (opts.debug) {
+                const sameRef = (window as any).__vp_canvas === viewport && (window as any).__vp_text === viewport;
+                if (!sameRef) {
+                  console.warn('[PDF DEBUG] Canvas and TextLayer are not using the same viewport object reference.');
+                }
+                const info = sampleTextLayerInfo(textLayerEl);
+                if (info.count === 0) {
+                  console.error('[PDF DEBUG] TextLayer is empty: renderTextLayer may not have run or was cleared.');
+                }
+                if (info.matrix === 'none' || !matHasRotation(info.matrix)) {
+                  console.warn('[PDF DEBUG] TextLayer child element transform is not a matrix or has no rotation component, it may not have been rendered with the latest viewport.', info.matrix);
+                }
+                if (!fontFaceInjected()) {
+                  console.warn('[PDF DEBUG] Fonts not injected (FontFace blob:false). Check CSP: font-src data: blob:; style-src \'unsafe-inline\' blob:; and ensure disableFontFace=false.');
+                }
+                const hud = mountHud(textLayerEl);
+                hud({
+                  ver,
+                  textNodes: info.count,
+                  textMatrix: info.matrix,
+                  sameViewportRef: sameRef,
+                  rotation: viewport.rotation ?? 0,
+                  fontFace: fontFaceInjected(),
+                });
+            }
+
+        } catch (e:any) {
+            if (e?.name !== 'RenderingCancelledException') {
+                console.error("TextLayer rendering error:", e);
+                setStatus("error");
+            }
         }
-      }
     })();
   
     return () => { cancelled = true; };
@@ -197,4 +235,57 @@ export function PdfPageView(props: {
       <div className="annotationLayer">{children}</div>
     </div>
   );
+}
+
+
+function matHasRotation(m: string) {
+  return typeof m === 'string' && /matrix\(([^)]+)\)/.test(m) && !/matrix\((1(?:\.0+)?),\s*0,\s*0,\s*1/.test(m);
+}
+
+function walkAncestorTransform(el: HTMLElement | null) {
+  const hits: string[] = [];
+  let p: HTMLElement | null = el;
+  while (p && p !== document.body) {
+    const cs = getComputedStyle(p);
+    if (cs.transform && cs.transform !== 'none') hits.push(`${p.tagName}.${p.className} => ${cs.transform}`);
+    // @ts-ignore
+    if (p.style?.zoom) hits.push(`${p.tagName}.${p.className} => zoom:${p.style.zoom}`);
+    p = p.parentElement;
+  }
+  return hits;
+}
+
+function fontFaceInjected(): boolean {
+  return !!document.querySelector('style[data-pdfjs-fonts]') || 
+         !![...document.styleSheets].some(ss=>{
+            try { return [...(ss.cssRules||[])].some((r:any)=>r.cssText?.includes('font-face') && r.cssText?.includes('blob:')); }
+            catch { return false; }
+         });
+}
+
+function mountHud(host: HTMLElement, id = 'pdf-hud') {
+  let div = document.getElementById(id);
+  if (!div) {
+    div = document.createElement('div');
+    div.id = id;
+    div.style.cssText = `
+      position:fixed; right:8px; top:8px; z-index:9999;
+      font:12px/1.2 ui-monospace,monospace; background:rgba(0,0,0,.6); color:#fff;
+      padding:6px 8px; border-radius:8px; pointer-events:none; white-space:pre;
+    `;
+    document.body.appendChild(div);
+  }
+  
+  return (info: Record<string, any>) => {
+    if(!div) return;
+    const lines = Object.entries(info).map(([k,v])=>`${k}: ${v}`);
+    div.textContent = lines.join('\n');
+  };
+}
+
+function sampleTextLayerInfo(textLayerEl: HTMLElement | null) {
+  if (!textLayerEl) return { count: 0, matrix: 'none' };
+  const n = textLayerEl.querySelector<HTMLElement>('span,div');
+  const cs = n ? getComputedStyle(n) : null;
+  return { count: textLayerEl.children.length, matrix: cs?.transform || 'none' };
 }
