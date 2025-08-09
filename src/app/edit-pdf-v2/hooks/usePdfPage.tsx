@@ -137,6 +137,7 @@ useEffect(() => {
 
     if (options.debug) {
       (window as any).__vp_text = viewport;
+      console.log(`[usePdfPage] Render TextLayer page ${page.pageNumber}`, { rotation: viewport.rotation, scale: viewport.scale });
     }
 
     (async () => {
@@ -298,8 +299,7 @@ function mountHud(host: HTMLElement, id = 'pdf-hud') {
 
 function countTransformedDivs(root: HTMLElement) {
   const divs = root.querySelectorAll('div[style*="transform"]');
-  console.log('[TL CHECK] transformed text divs:', divs.length);
-  if (divs.length === 0) {
+  if (root.children.length > 0 && divs.length === 0) {
     console.error('[TL CHECK] No text divs with transform were found, which means renderTextLayer is still not receiving the correct source.');
   }
 }
@@ -314,7 +314,7 @@ function sampleTextLayerInfo(textLayerEl: HTMLElement | null) {
 function dumpFirstTextNode(textLayerEl: HTMLElement) {
     const n = textLayerEl.querySelector<HTMLElement>('span,div');
     if (!n) {
-      console.error('[TL SNAPSHOT] No child nodes in .textLayer.');
+      // This is expected on first render before text layer is populated.
       return;
     }
     const attr = n.getAttribute('style') || '';
