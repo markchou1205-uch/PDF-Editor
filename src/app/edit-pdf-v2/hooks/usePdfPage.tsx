@@ -84,58 +84,51 @@ export function usePdfPage(
 
 // === TextLayer Rendering ===
 const textLayerEl = textRef.current;
-const depsTL = [enabled, page, textLayerEl, viewport?.width, viewport?.height, viewport?.rotation, options?.disableCombineTextItems];
+const depsTL = [enabled, page, textLayerEl, viewport?.width, viewport?.height, viewport?.rotation];
 
 useEffect(() => {
-  if (!enabled || !page || !textLayerEl || !viewport) return;
-
-  let cancelled = false;
-  const ver = ++verRef.current;
-
-  // 1) 容器尺寸先就位（避免 0x0 白屏/裁切）
-  const host = textLayerEl.parentElement as HTMLElement | null;
-  if (host) {
-    host.style.width  = `${viewport.width}px`;
-    host.style.height = `${viewport.height}px`;
-  }
-
-  (async () => {
-    // 2) 等下一幀，確保節點已掛載（避免剛好卸載/替換）
-    await new Promise(r => requestAnimationFrame(() => r(null)));
-    if (cancelled || !document.body.contains(textLayerEl)) return;
-
-    try {
-      // 3) 取文字資料（先走舊 API，最穩）
+    if (!enabled || !page || !textLayerEl || !viewport) return;
+  
+    let cancelled = false;
+    const ver = ++verRef.current;
+  
+    // A) 容器寬高與頁同步
+    const host = textLayerEl.parentElement as HTMLElement | null;
+    if (host) {
+      host.style.width  = `${viewport.width}px`;
+      host.style.height = `${viewport.height}px`;
+    }
+  
+    (async () => {
+      // 等一幀，確保節點已掛上（避免剛好被替換）
+      await new Promise(r => requestAnimationFrame(() => r(null)));
+      if (cancelled || !document.body.contains(textLayerEl)) return;
+  
+      // B) 取文字內容（先走舊 API，最穩）
       const textContent = await page.getTextContent({
         includeMarkedContent: false,
         disableCombineTextItems: options.disableCombineTextItems,
       });
       if (cancelled || verRef.current !== ver) return;
-
-      // 4) 就在要渲染的這一刻才清空
+  
+      // C) 就在「要 render」的這一刻才清空
       textLayerEl.innerHTML = '';
-
+  
       const task = (window as any).pdfjsLib.renderTextLayer({
         container: textLayerEl,
-        viewport,           // ← 與 Canvas 同一個 viewport（你們已 OK）
+        viewport,
         textDivs: [],
-        textContent,        // ← 保證有 items，不會再炸
+        textContent, // 舊 API：一定有 items，不會再炸
       });
-
+  
       await task.promise;
       if (cancelled || verRef.current !== ver) return;
-      hardenTextLayer(textLayerEl);
-      
-      // 簡單驗證
-      console.log('[POST] textLayer children =', textLayerEl.children.length);
-
-    } catch (e) {
-      if (!cancelled) console.error('[TextLayer] render failed:', e);
-    }
-  })();
-
-  return () => { cancelled = true; };
-}, depsTL);
+  
+      console.log('[TextLayer] children after render =', textLayerEl.children.length);
+    })();
+  
+    return () => { cancelled = true; };
+  }, depsTL);
 
 
   return { status, viewport, canvasRef, textRef };
