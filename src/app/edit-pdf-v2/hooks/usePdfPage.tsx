@@ -117,7 +117,7 @@ export function usePdfPage(
     return () => { cancelAnimationFrame(raf); renderTaskRef.current?.cancel(); };
   }, deps);
 
-  const depsTL = [enabled, page, pageRef.current, layerGroupRef.current, textRef.current, rotatedViewport, unrotatedViewport];
+  const depsTL = [enabled, page, pageRef.current, layerGroupRef.current, textRef.current, rotatedViewport, unrotatedViewport, options.disableCombineTextItems];
 
   useEffect(() => {
     const textLayerEl = textRef.current;
@@ -144,6 +144,7 @@ export function usePdfPage(
         if (cancelled || verRef.current !== ver) return;
 
         textLayerEl.innerHTML = '';
+        textLayerEl.style.setProperty('--scale-factor', String(unrotatedViewport.scale));
 
         // Render using the unrotated viewport
         const task = (window as any).pdfjsLib.renderTextLayer({
