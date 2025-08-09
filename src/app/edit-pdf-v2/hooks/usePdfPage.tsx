@@ -6,7 +6,8 @@ import type { PDFPageProxy, PageViewport, RenderTask } from 'pdfjs-dist/types/sr
 import type { TextContentWithStyles, TextContent } from "../types";
 import { hardenTextLayer } from "../lib/harden-text-layer";
 
-const textContentCache = new WeakMap<PDFPageProxy, Promise<TextContent>>();
+const textContentCache = new WeakMap<PDFPageProxy, Promise<TextContentWithStyles>>();
+
 
 function median(a: number[]) {
   const b = a.slice().sort((x, y) => x - y);
@@ -135,42 +136,56 @@ export function usePdfPage(
 
         (async () => {
             try {
-                let textContentPromise = textContentCache.get(page);
-                if (!textContentPromise) {
-                    textContentPromise = page.getTextContent({
+                let src: any;
+                if (page.streamTextContent) {
+                  src = {
+                    textContentSource: {
+                      stream: page.streamTextContent({
                         includeMarkedContent: false,
                         disableCombineTextItems: options.disableCombineTextItems,
-                    });
-                    textContentCache.set(page, textContentPromise);
+                      }),
+                    },
+                  };
+                } else {
+                  const tc = await (
+                    textContentCache.get(page) ??
+                    page.getTextContent({
+                      includeMarkedContent: false,
+                      disableCombineTextItems: options.disableCombineTextItems,
+                    })
+                  );
+                  textContentCache.set(page, Promise.resolve(tc as TextContentWithStyles));
+                  src = { textContent: tc };
                 }
 
-                const textContent = await textContentPromise;
                 if (cancelled || verRef.current !== ver) return;
-
+                
                 textLayerEl.innerHTML = '';
                 
                 const task = (window as any).pdfjsLib.renderTextLayer({
-                    textContent,
                     container: textLayerEl,
                     viewport,
                     textDivs: [],
+                    ...src,
                 });
-    
+                
                 await task.promise;
                 if (cancelled || verRef.current !== ver) return;
 
                 dumpFirstTextNode(textLayerEl);
+                countTransformedDivs(textLayerEl)
                 hardenTextLayer(textLayerEl);
-                countTransformedDivs(textLayerEl);
     
-                const applied = applyBaselineFix(textLayerEl, { textContent, manualEm: options.baselineEm ?? 0.5 });
-                setBaselinePx(applied);
+                if (src.textContent) {
+                    const applied = applyBaselineFix(textLayerEl, { textContent: src.textContent, manualEm: options.baselineEm ?? 0.5 });
+                    setBaselinePx(applied);
+                }
                 setStatus("done");
 
                 if (options.debug) {
                     const sameRef = (window as any).__vp_canvas === viewport && (window as any).__vp_text === viewport;
                     if (!sameRef) {
-                        console.warn('[PDF DEBUG] Canvas and TextLayer do not share the same viewport object reference. Please ensure the same variable is passed to both.');
+                        console.warn("[PDF DEBUG] Canvas and TextLayer do not share the same viewport object reference. Please ensure the same variable is passed to both.");
                     }
                     const info = sampleTextLayerInfo(textLayerEl);
                     if (info.count === 0) {
@@ -324,4 +339,3 @@ function dumpFirstTextNode(textLayerEl: HTMLElement) {
     }
     console.groupEnd();
 }
-    
