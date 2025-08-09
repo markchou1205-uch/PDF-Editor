@@ -3,8 +3,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PDFPageProxy, PageViewport, RenderTask } from 'pdfjs-dist/types/src/display/api';
-import type { TextContentWithStyles, TextContent } from "../types";
+import type { TextContentWithStyles } from "../types";
 import { hardenTextLayer } from "../lib/harden-text-layer";
+
 
 const textContentCache = new WeakMap<PDFPageProxy, Promise<TextContentWithStyles>>();
 
@@ -139,12 +140,10 @@ export function usePdfPage(
                 let src: any;
                 if (page.streamTextContent) {
                   src = {
-                    textContentSource: {
-                      stream: page.streamTextContent({
-                        includeMarkedContent: false,
-                        disableCombineTextItems: options.disableCombineTextItems,
-                      }),
-                    },
+                    textContentSource: page.streamTextContent({
+                      includeMarkedContent: false,
+                      disableCombineTextItems: options.disableCombineTextItems,
+                    }),
                   };
                 } else {
                   const tc = await (
@@ -154,6 +153,7 @@ export function usePdfPage(
                       disableCombineTextItems: options.disableCombineTextItems,
                     })
                   );
+                  if (cancelled) return;
                   textContentCache.set(page, Promise.resolve(tc as TextContentWithStyles));
                   src = { textContent: tc };
                 }
@@ -172,12 +172,14 @@ export function usePdfPage(
                 await task.promise;
                 if (cancelled || verRef.current !== ver) return;
 
+                const textContent = src.textContent ?? (await src.textContentSource.promise);
+
                 dumpFirstTextNode(textLayerEl);
-                countTransformedDivs(textLayerEl)
+                countTransformedDivs(textLayerEl);
                 hardenTextLayer(textLayerEl);
     
-                if (src.textContent) {
-                    const applied = applyBaselineFix(textLayerEl, { textContent: src.textContent, manualEm: options.baselineEm ?? 0.5 });
+                if (textContent) {
+                    const applied = applyBaselineFix(textLayerEl, { textContent, manualEm: options.baselineEm ?? 0.5 });
                     setBaselinePx(applied);
                 }
                 setStatus("done");
@@ -216,6 +218,7 @@ export function usePdfPage(
         })();
 
         return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, deps);
 
 
@@ -302,19 +305,19 @@ function mountHud(host: HTMLElement, id = 'pdf-hud') {
   };
 }
 
-function sampleTextLayerInfo(textLayerEl: HTMLElement | null) {
-  if (!textLayerEl) return { count: 0, matrix: 'none' };
-  const n = textLayerEl.querySelector<HTMLElement>('span,div');
-  const cs = n ? getComputedStyle(n) : null;
-  return { count: textLayerEl.children.length, matrix: cs?.transform || 'none' };
-}
-
 function countTransformedDivs(root: HTMLElement) {
   const divs = root.querySelectorAll('div[style*="transform"]');
   console.log('[TL CHECK] transformed text divs:', divs.length);
   if (divs.length === 0) {
     console.error('[TL CHECK] No text divs with transform were found, which means renderTextLayer is still not receiving the correct source.');
   }
+}
+
+function sampleTextLayerInfo(textLayerEl: HTMLElement | null) {
+  if (!textLayerEl) return { count: 0, matrix: 'none' };
+  const n = textLayerEl.querySelector<HTMLElement>('span,div');
+  const cs = n ? getComputedStyle(n) : null;
+  return { count: textLayerEl.children.length, matrix: cs?.transform || 'none' };
 }
 
 function dumpFirstTextNode(textLayerEl: HTMLElement) {
