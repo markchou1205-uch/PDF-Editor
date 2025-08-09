@@ -12,29 +12,34 @@ interface PdfPageProps {
   pdfDoc: PDFDocumentProxy;
   pageInfo: PageInfo;
   scale: number;
-  onCanvasMouseDown: (pageIndex: number, x: number, y: number) => void;
-  onCanvasMouseMove: (pageIndex: number, x: number, y: number) => void;
-  onCanvasMouseUp: (pageIndex: number) => void;
-  isDrawing: boolean;
+  isDrawingMode: boolean;
   isManipulatingObject: boolean;
+  onPageMouseDown: (pageIndex: number, x: number, y: number) => void;
+  onPageMouseMove: (pageIndex: number, x: number, y: number) => void;
+  onPageMouseUp: (pageIndex: number) => void;
 }
 
-function TextLayer({ textContent, scale, isManipulating }: {textContent: TextContent | null, scale: number, isManipulating: boolean}) {
+function TextLayer({ textContent, scale, isInteractive }: {textContent: TextContent | null, scale: number, isInteractive: boolean}) {
     if (!textContent) return null;
 
     return (
-        <div className={cn("absolute top-0 left-0 w-full h-full text-layer", isManipulating && "pointer-events-none")}>
+        <div className={cn(
+            "absolute top-0 left-0 w-full h-full text-layer", 
+            !isInteractive && "pointer-events-none"
+        )}>
             {textContent.items.map((item: any, idx) => {
-                 const sx = scale / item.transform[0];
-                 const sy = scale / item.transform[3];
+                const viewport = textContent.transform.map(t => t * scale);
                  
-                 const style: React.CSSProperties = {
+                const style: React.CSSProperties = {
                     left: `${item.transform[4] * scale}px`,
                     top: `${item.transform[5] * scale}px`,
-                    transform: `scaleX(${sx}) scaleY(${sy})`,
-                    transformOrigin: 'top left',
-                    fontSize: `${1 * sy}px`,
+                    height: `${item.height * scale}px`,
+                    width: `${item.width * scale}px`,
                     fontFamily: item.fontName,
+                    fontSize: `${item.height * scale}px`,
+                    lineHeight: 1,
+                    transform: `scaleX(${item.transform[0]})`,
+                    transformOrigin: 'left bottom',
                     position: 'absolute',
                     whiteSpace: 'pre',
                     pointerEvents: 'auto',
@@ -46,16 +51,15 @@ function TextLayer({ textContent, scale, isManipulating }: {textContent: TextCon
     )
 }
 
-
 export function PdfPage({ 
     pdfDoc, 
     pageInfo, 
     scale, 
-    onCanvasMouseDown, 
-    onCanvasMouseMove, 
-    onCanvasMouseUp, 
-    isDrawing,
+    isDrawingMode,
     isManipulatingObject,
+    onPageMouseDown, 
+    onPageMouseMove, 
+    onPageMouseUp, 
     children 
 }: React.PropsWithChildren<PdfPageProps>) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
@@ -85,25 +89,25 @@ export function PdfPage({
         pageProxy = await pdfDoc.getPage(pageNumber);
         if (isCancelled) return;
 
-        // Render Canvas
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
-        
         const renderScale = 2 * (window.devicePixelRatio || 1);
         const viewport = pageProxy.getViewport({ scale: renderScale, rotation: 0 });
         
-        canvas.height = viewport.height;
-        canvas.width = viewport.width;
-
-        const renderContext = { canvasContext: ctx, viewport: viewport };
-        
-        if (renderTaskRef.current) renderTaskRef.current.cancel();
-        
-        const renderTask = pageProxy.render(renderContext);
-        renderTaskRef.current = renderTask;
-        await renderTask.promise;
+        // Render Canvas
+        const canvas = canvasRef.current;
+        if (canvas) {
+            const ctx = canvas.getContext("2d");
+            if (ctx) {
+                canvas.height = viewport.height;
+                canvas.width = viewport.width;
+                const renderContext = { canvasContext: ctx, viewport: viewport };
+                if (renderTaskRef.current) renderTaskRef.current.cancel();
+                
+                const renderTask = pageProxy.render(renderContext);
+                renderTaskRef.current = renderTask;
+                await renderTask.promise;
+            }
+        }
+       
 
         if (isCancelled) return;
         
@@ -157,7 +161,7 @@ export function PdfPage({
   const containerWidth = isRotated ? displayHeight : displayWidth;
   const containerHeight = isRotated ? displayWidth : displayHeight;
   
-  const getCoordsFromEvent = (e: React.MouseEvent<HTMLDivElement>) => {
+  const getCoordsFromEvent = (e: React.MouseEvent) => {
       if (!pageContainerRef.current) return {x: 0, y: 0};
       const rect = pageContainerRef.current.getBoundingClientRect();
       const x = (e.clientX - rect.left);
@@ -165,18 +169,21 @@ export function PdfPage({
       return {x, y};
   }
 
-  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+  const handleMouseDown = (e: React.MouseEvent) => {
+      if (!isDrawingMode) return;
       const {x, y} = getCoordsFromEvent(e);
-      onCanvasMouseDown(pageInfo.pageNumber - 1, x / scale, y / scale);
+      onPageMouseDown(pageInfo.pageNumber - 1, x / scale, y / scale);
   }
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+  const handleMouseMove = (e: React.MouseEvent) => {
+      if (!isDrawingMode) return;
       const {x, y} = getCoordsFromEvent(e);
-      onCanvasMouseMove(pageInfo.pageNumber - 1, x / scale, y / scale);
+      onPageMouseMove(pageInfo.pageNumber - 1, x / scale, y / scale);
   }
   
-  const handleMouseUp = (e: React.MouseEvent<HTMLDivElement>) => {
-      onCanvasMouseUp(pageInfo.pageNumber - 1);
+  const handleMouseUp = (e: React.MouseEvent) => {
+      if (!isDrawingMode) return;
+      onPageMouseUp(pageInfo.pageNumber - 1);
   }
 
   return (
@@ -200,21 +207,34 @@ export function PdfPage({
             transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
             transformOrigin: 'center center',
           }}
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          className={cn(isDrawing && "z-30")}
+          className="page-canvas-container"
         >
+          {/* Layer 1: Canvas for PDF rendering */}
           <canvas 
             ref={canvasRef} 
-            className="rounded-sm absolute top-0 left-0 z-10" 
-            style={{ width: '100%', height: '100%', pointerEvents: 'none'}} 
+            className="absolute top-0 left-0 z-0" 
+            style={{ width: '100%', height: '100%'}} 
           />
-          <TextLayer textContent={textContent} scale={scale} isManipulating={isManipulatingObject} />
+          
+          {/* Layer 2: Text Layer for selection */}
+          <TextLayer textContent={textContent} scale={scale} isInteractive={!isDrawingMode && !isManipulatingObject} />
+          
+          {/* Layer 3: Annotations (Shapes, Images, TextBoxes) */}
            <div className="absolute top-0 left-0 w-full h-full z-20 pointer-events-none">
-            {children}
+                {children}
            </div>
+
+           {/* Layer 4: Drawing Pane */}
+            <div 
+                className="absolute top-0 left-0 w-full h-full z-30"
+                style={{pointerEvents: isDrawingMode ? 'auto' : 'none'}}
+                onMouseDown={handleMouseDown}
+                onMouseMove={handleMouseMove}
+                onMouseUp={handleMouseUp}
+            />
         </div>
+
+      {/* Loading Indicator */}
       {(isRendering || !hasBeenRendered) && (
           <div className="absolute inset-0 bg-white/50 flex items-center justify-center z-40">
             <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
