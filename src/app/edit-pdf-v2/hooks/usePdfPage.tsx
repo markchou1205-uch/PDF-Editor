@@ -83,8 +83,8 @@ export function usePdfPage(
     // 1. Set page frame size based on the rotated viewport.
     syncPageFrameSize(pageEl, rotatedViewport);
     
-    // 2. Apply CSS rotation to the layer group.
-    applyOverlayRotation(layerGroupEl, unrotatedViewport);
+    // 2. Apply CSS rotation to the layer group, using the UNROTATED viewport for transform calculations
+    applyOverlayRotation(layerGroupEl, rotatedViewport);
 
     // 3. Set canvas size based on the unrotated viewport.
     const ctx = canvasEl.getContext('2d')!;
@@ -117,11 +117,11 @@ export function usePdfPage(
     return () => { cancelAnimationFrame(raf); renderTaskRef.current?.cancel(); };
   }, deps);
 
-  const depsTL = [enabled, page, textRef.current, unrotatedViewport];
+  const depsTL = [enabled, page, textRef.current, unrotatedViewport, rotatedViewport];
 
   useEffect(() => {
     const textLayerEl = textRef.current;
-    if (!enabled || !page || !textLayerEl || !unrotatedViewport) return;
+    if (!enabled || !page || !textLayerEl || !unrotatedViewport || !rotatedViewport) return;
 
     let cancelled = false;
     const ver = ++verRef.current;
@@ -177,7 +177,7 @@ export function PdfPageView(props: {
   return (
     <div
       ref={pageRef}
-      className={cn("page bg-white shadow-lg", className)}
+      className={cn("page", className)}
       data-status={status}
     >
       <div 
