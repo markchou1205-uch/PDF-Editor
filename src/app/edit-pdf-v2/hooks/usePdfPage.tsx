@@ -2,10 +2,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { PDFPageProxy, PageViewport, RenderTask } from 'pdfjs-dist/types/src/display/api';
-import type { TextContentWithStyles } from "../types";
+import type { PDFPageProxy, RenderTask } from 'pdfjs-dist/types/src/display/api';
 
-const textContentCache = new WeakMap<PDFPageProxy, Promise<TextContentWithStyles>>();
+const textContentCache = new WeakMap<PDFPageProxy, Promise<any>>();
 
 export type UsePdfPageOpts = {
   enabled?: boolean;
@@ -16,16 +15,22 @@ export type UsePdfPageOpts = {
   disableCombineTextItems?: boolean;
 };
 
-// 渲染完成後加一道（防被覆蓋）：
 function hardenTextLayerTransform(root: HTMLElement){
-  root.querySelectorAll<HTMLElement>('div[style*="transform"]').forEach(n=>{
-    const cs = getComputedStyle(n);
-    if (cs.transform && cs.transform !== 'none') n.style.setProperty('transform', cs.transform, 'important');
-    n.style.setProperty('position','absolute','important');
-    n.style.setProperty('transform-origin','0 0','important');
-    n.style.setProperty('white-space','pre','important');
-  });
-}
+    root.querySelectorAll<HTMLElement>('div[style*="transform"]').forEach(n=>{
+      const cs = getComputedStyle(n);
+      if (cs.transform && cs.transform !== 'none') n.style.setProperty('transform', cs.transform, 'important');
+      n.style.setProperty('position','absolute','important');
+      n.style.setProperty('transform-origin','0 0','important');
+      n.style.setProperty('white-space','pre','important');
+    });
+  }
+  
+  function debugTextLayer(root: HTMLElement) {
+    const divs = root.querySelectorAll('div[style*="transform"]');
+    if (root.children.length > 0 && divs.length === 0) {
+      console.error('[TL CHECK] No text divs with transform were found, which means renderTextLayer is still not receiving the correct source.');
+    }
+  }
 
 export function usePdfPage(
   page: PDFPageProxy | null,
@@ -36,7 +41,6 @@ export function usePdfPage(
     maxDpr = 2,
     rotation = 0,
     scale = 1,
-    debug = false,
   } = options;
 
   const [status, setStatus] = useState<"idle"|"rendering"|"done"|"error">("idle");
@@ -47,8 +51,8 @@ export function usePdfPage(
   
   const viewport = useMemo(() => {
     if(!page) return null;
-    return page.getViewport({ scale, rotation });
-  }, [page, scale, rotation]);
+    return page.getViewport({ scale: scale * dpr, rotation });
+  }, [page, scale, rotation, dpr]);
 
   const verRef = useRef(0);
   const renderTaskRef = useRef<RenderTask | null>(null);
@@ -61,20 +65,23 @@ export function usePdfPage(
     if (!enabled || !page || !viewport || !canvasEl) return;
     const ver = ++verRef.current;
 
-    (window as any).__vp_canvas = viewport;
-
     const ctx = canvasEl.getContext('2d')!;
-    canvasEl.width = Math.floor(viewport.width * dpr);
-    canvasEl.height = Math.floor(viewport.height * dpr);
+    const outputScale = dpr;
+    canvasEl.width = Math.floor(viewport.width * outputScale);
+    canvasEl.height = Math.floor(viewport.height * outputScale);
     canvasEl.style.width = `${viewport.width}px`;
     canvasEl.style.height = `${viewport.height}px`;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     renderTaskRef.current?.cancel();
     renderTaskRef.current = null;
 
     const raf = requestAnimationFrame(() => {
-        const task = page.render({ canvasContext: ctx, viewport });
+        const renderContext = {
+          canvasContext: ctx,
+          viewport: page.getViewport({ scale: outputScale, rotation }),
+          transform: [outputScale, 0, 0, outputScale, 0, 0],
+        };
+        const task = page.render(renderContext);
         renderTaskRef.current = task;
         task.promise.finally(() => {
             if (verRef.current === ver) renderTaskRef.current = null;
@@ -90,43 +97,17 @@ useEffect(() => {
     const ver = ++verRef.current;
     let cancelled = false;
 
-    (window as any).__vp_text = viewport;
-    console.log('viewport', viewport && { w: viewport.width, h: viewport.height, rot: viewport.rotation });
-    console.log('sameRef', (window as any).__vp_canvas === viewport && (window as any).__vp_text === viewport);
-    console.log('attached', document.body.contains(textLayerEl));
-
-
-    const host = textLayerEl.parentElement as HTMLElement | null;
-    if (host) {
-        host.style.width  = `${viewport.width}px`;
-        host.style.height = `${viewport.height}px`;
-        host.style.setProperty('--scale-factor', String(viewport.scale));
-    }
-
     (async () => {
         try {
             if (cancelled) return;
-            
-            const mo = new MutationObserver((muts) => {
-              muts.forEach(m => {
-                if (m.type === 'childList') {
-                  console.warn('[TL MUTATION]', { added: m.addedNodes.length, removed: m.removedNodes.length });
-                }
-              });
-            });
-            mo.observe(textLayerEl, { childList: true, subtree: false });
-            
-            const useStream = typeof page.streamTextContent === 'function';
 
-            const textContent = useStream
-              ? { stream: page.streamTextContent({
-                    includeMarkedContent: false,
-                    disableCombineTextItems: options.disableCombineTextItems
-                  }) }
-              : await page.getTextContent({
-                    includeMarkedContent: false,
-                    disableCombineTextItems: options.disableCombineTextItems
-                  });
+            let tcPromise = textContentCache.get(page);
+            if (!tcPromise) {
+              tcPromise = page.getTextContent({ disableCombineTextItems: true });
+              textContentCache.set(page, tcPromise);
+            }
+            
+            const textContent = await tcPromise;
 
             if (cancelled) return;
 
@@ -139,26 +120,16 @@ useEffect(() => {
             });
             
             await task.promise;
-
-            setTimeout(() => {
-              console.log('[TL RESULT] children =', textLayerEl.children.length);
-              mo.disconnect();
-            }, 0);
             
             if (cancelled || verRef.current !== ver) return;
+            
             hardenTextLayerTransform(textLayerEl);
-            console.log('[POST] childCount=', textLayerEl.children.length);
-            if (textLayerEl.children.length === 0) {
-              console.error('[POST] renderTextLayer 完成但沒有節點 ➜ 請執行第 2、3 步偵錯');
-            }
-
-
-            if (cancelled || verRef.current !== ver) return;
-
+            debugTextLayer(textLayerEl);
+            
             setStatus("done");
 
         } catch (e: any) {
-            if (e?.name !== 'RenderingCancelledException') {
+            if (e?.name !== 'RenderingCancelledException' && e?.name !== 'AbortException') {
                 console.error("TextLayer rendering error:", e);
                 setStatus("error");
             }
