@@ -310,7 +310,7 @@ export const EditorContext = React.createContext<{
 }>({
     state: initialState,
     dispatch: () => null,
-    pdfjs: pdfjs,
+    pdfjs: null,
 });
 
 

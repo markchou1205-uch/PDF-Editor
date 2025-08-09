@@ -12,7 +12,7 @@ import { EditorContext } from '../page';
 
 function TextLayer({ textContent, viewport }: {textContent: TextContent | null, viewport: any}) {
     const { state: { editorMode, activeShapeId, activeTextBoxId, activeImageId }, pdfjs } = React.useContext(EditorContext);
-    if (!textContent || !viewport || !pdfjs) return null;
+    if (!textContent || !viewport) return null;
 
     const isInteractive = editorMode === 'select' && !activeShapeId && !activeTextBoxId && !activeImageId;
 
@@ -25,10 +25,10 @@ function TextLayer({ textContent, viewport }: {textContent: TextContent | null, 
         )}>
             {items.map((item: any, idx) => {
                 const style = styles[item.fontName];
-                let tx = pdfjs.Util.transform(viewport.transform, item.transform);
-
                 const defaultColor = [0, 0, 0];
-                const color = item.color ? pdfjs.Util.makeCssRgb(item.color[0], item.color[1], item.color[2]) : pdfjs.Util.makeCssRgb(defaultColor[0], defaultColor[1], defaultColor[2]);
+                const rgbColor = item.color || defaultColor;
+                const color = `rgb(${rgbColor[0]}, ${rgbColor[1]}, ${rgbColor[2]})`;
+                let tx = item.transform;
 
                 const textStyle: React.CSSProperties = {
                     fontFamily: style?.fontFamily || 'sans-serif',
@@ -58,7 +58,7 @@ export function PdfPage({
     pageInfo, 
     children 
 }: React.PropsWithChildren<PdfPageProps>) {
-  const { state, dispatch, pdfjs } = React.useContext(EditorContext);
+  const { state, dispatch } = React.useContext(EditorContext);
   const { scale, pdfDoc } = state;
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const pageContainerRef = React.useRef<HTMLDivElement>(null);
