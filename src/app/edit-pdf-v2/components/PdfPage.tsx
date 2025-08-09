@@ -2,7 +2,7 @@
 "use client";
 
 import * as React from "react";
-import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy, type TextContent } from "pdfjs-dist";
+import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy } from "pdfjs-dist";
 import * as pdfjs from "pdfjs-dist";
 import type { PageInfo } from "../types";
 import { Loader2 } from "lucide-react";
@@ -84,9 +84,7 @@ export function PdfPage({
         // --- Text Layer Rendering ---
         const textLayerDiv = textLayerRef.current;
         if (textLayerDiv) {
-            textLayerDiv.innerHTML = ''; // Clear previous
-            
-            // Set the required CSS variable for renderTextLayer
+            textLayerDiv.innerHTML = ''; 
             textLayerDiv.style.setProperty('--scale-factor', String(scale));
 
             const textContent = await pageProxy.getTextContent();
@@ -126,25 +124,15 @@ export function PdfPage({
       ref={pageContainerRef}
       className="relative bg-white shadow-lg"
     >
-        <div ref={inViewRef}>
+        <div ref={inViewRef} className="w-full h-full">
             <canvas ref={canvasRef} className="z-10 absolute top-0 left-0" />
             <div 
                 ref={textLayerRef} 
                 className={cn("textLayer z-20", isTextSelectMode ? 'pointer-events-auto' : 'pointer-events-none')}
-                style={{
-                    position: 'absolute',
-                    left: 0,
-                    top: 0,
-                }}
             />
             <div 
-                className="z-30"
+                className="z-30 absolute top-0 left-0 w-full h-full"
                 style={{
-                    position: 'absolute',
-                    left: 0,
-                    top: 0,
-                    width: '100%',
-                    height: '100%',
                     pointerEvents: isTextSelectMode ? 'none' : 'auto',
                 }}
             >

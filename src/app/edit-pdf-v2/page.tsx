@@ -363,7 +363,7 @@ export default function EditPdfPage() {
   };
 
   const scrollToPage = (index: number) => {
-     const pageElement = document.getElementById(`page-${index + 1}`);
+     const pageElement = document.getElementById(`page-container-${index + 1}`);
     if (pageElement && mainContainerRef.current) {
         const containerTop = mainContainerRef.current.offsetTop;
         const offset = 20;
@@ -462,7 +462,7 @@ export default function EditPdfPage() {
         let mostVisiblePageIndex = -1;
         let maxVisibility = -1;
         pageInfos.forEach((_, index) => {
-          const pageElement = document.getElementById(`page-${index + 1}`);
+          const pageElement = document.getElementById(`page-container-${index + 1}`);
           if (pageElement) {
             const pageRect = pageElement.getBoundingClientRect();
             const visibleTop = Math.max(pageRect.top, containerTop);
@@ -559,8 +559,7 @@ export default function EditPdfPage() {
                         onUpdate={(props) => dispatch({ type: 'UPDATE_IMAGE', payload: { id: activeImage.id, props } })}
                     />
                 )}
-                {viewMode === 'editor' ? (
-                  <>
+                {viewMode === 'editor' && (
                   <div 
                     ref={mainContainerRef} 
                     className="flex-1 overflow-auto bg-secondary p-4 md:p-8"
@@ -628,15 +627,8 @@ export default function EditPdfPage() {
                       ))}
                     </div>
                   </div>
-                   <PaginationControls
-                      currentPage={activePageIndex + 1}
-                      totalPages={pageInfos.length}
-                      onPageChange={(page) => handleThumbnailClick(page - 1)}
-                      scale={scale}
-                      onScaleChange={(s) => dispatch({ type: 'SET_SCALE', payload: s })}
-                   />
-                </>
-                ) : (
+                )}
+                {viewMode === 'thumbnail' && (
                     <ThumbnailGrid
                         pdfDoc={pdfDoc}
                         pageInfos={pageInfos}
@@ -647,6 +639,13 @@ export default function EditPdfPage() {
                         onTogglePageSelection={(index) => dispatch({ type: 'TOGGLE_PAGE_SELECTION', payload: index })}
                     />
                 )}
+                 <PaginationControls
+                    currentPage={activePageIndex + 1}
+                    totalPages={pageInfos.length}
+                    onPageChange={(page) => handleThumbnailClick(page - 1)}
+                    scale={scale}
+                    onScaleChange={(s) => dispatch({ type: 'SET_SCALE', payload: s })}
+                 />
               </>
             ) : (
               <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-secondary">
