@@ -58,11 +58,13 @@ export function usePdfPage(
   
   const dpr = useMemo(() => (typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, maxDpr) : 1), [maxDpr]);
   
+  // This viewport has the rotation and is used for sizing the frame and applying CSS transform
   const rotatedViewport = useMemo(() => {
     if(!page) return null;
     return page.getViewport({ scale, rotation });
   }, [page, scale, rotation]);
   
+  // This viewport is always unrotated and is used for the actual rendering of canvas and text
   const unrotatedViewport = useMemo(() => {
     if(!page) return null;
     return page.getViewport({ scale, rotation: 0 });
@@ -81,6 +83,7 @@ export function usePdfPage(
     const ver = ++verRef.current;
     
     syncPageFrameSize(pageEl, rotatedViewport);
+    applyOverlayRotation(layerGroupEl, rotatedViewport);
     
     // Set canvas size based on unrotated viewport
     const ctx = canvasEl.getContext('2d')!;
@@ -91,10 +94,6 @@ export function usePdfPage(
     canvasEl.style.width  = `${unrotatedViewport.width}px`;
     canvasEl.style.height = `${unrotatedViewport.height}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    console.log('[Canvas] sized', { pxW, pxH, cssW: canvasEl.style.width, cssH: canvasEl.style.height });
-    
-    applyOverlayRotation(layerGroupEl, rotatedViewport);
 
     renderTaskRef.current?.cancel();
     renderTaskRef.current = null;
@@ -131,7 +130,6 @@ export function usePdfPage(
     
     syncPageFrameSize(pageEl, rotatedViewport);
     applyOverlayRotation(layerGroupEl, rotatedViewport);
-
 
     (async () => {
         await new Promise(r => requestAnimationFrame(() => r(null)));
@@ -176,7 +174,7 @@ export function PdfPageView(props: {
 }) {
   const { page, enabled = true, className, options, children } = props;
   
-  const { status, viewport, pageRef, canvasRef, textRef, layerGroupRef } = usePdfPage(page, {
+  const { status, pageRef, canvasRef, textRef, layerGroupRef } = usePdfPage(page, {
     enabled,
     ...options,
   });
