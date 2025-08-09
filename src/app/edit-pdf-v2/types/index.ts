@@ -1,4 +1,7 @@
 
+import type { TextContent as PdfjsTextContent } from 'pdfjs-dist/types/src/display/api';
+import type { PageViewport } from 'pdfjs-dist/types/src/display/display_utils';
+
 export interface PageInfo {
   pageNumber: number;
   rotation: number;
@@ -53,4 +56,9 @@ export interface ImageObject {
   height: number;
   originalWidth: number;
   originalHeight: number;
+}
+
+// Augment the pdf.js TextContent type to include the viewport
+export interface TextContent extends PdfjsTextContent {
+  viewport: PageViewport;
 }
