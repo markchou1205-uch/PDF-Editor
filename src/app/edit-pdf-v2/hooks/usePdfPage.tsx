@@ -73,58 +73,61 @@ export function usePdfPage(
 
 // === TextLayer Rendering ===
 useEffect(() => {
-    if (!enabled || !page || !viewport || !textRef.current) return;
-    let cancelled = false;
-    const textLayerEl = textRef.current;
-  
-    // 容器尺寸先就位（旋轉90/270時很重要）
+  const textLayerEl = textRef.current;
+  if (!enabled || !page || !viewport || !textLayerEl) return;
+  let cancelled = false;
+
+  const renderText = async () => {
+    // 尺寸先就位
     const host = textLayerEl.parentElement as HTMLElement | null;
     if (host) {
-      host.style.width  = `${Math.floor(viewport.width / dpr)}px`;
-      host.style.height = `${Math.floor(viewport.height / dpr)}px`;
+      host.style.width  = `${viewport.width}px`;
+      host.style.height = `${viewport.height}px`;
     }
-  
-    (async () => {
-      try {
-        (window as any).__vp_text = viewport;
-  
-        // 準備 render 參數（先走穩定老路徑）
-        let args: any = {
-          container: textLayerEl,
-          viewport,
-        };
-  
-        // 先用「舊 API」保證成功（避免 items is not iterable）
-        const textContent = await page.getTextContent({
+
+    // v4 優先用 readableStream；舊版退回 textContent
+    let args: any = {
+      container: textLayerEl,
+      viewport,
+    };
+
+    (window as any).__vp_text = viewport;
+
+    if (typeof page.streamTextContent === 'function') {
+      args.textContentSource = page.streamTextContent({
           includeMarkedContent: false,
           disableCombineTextItems: options.disableCombineTextItems,
-        });
-        args.textContent = textContent; // ← 保證有 textContent.items
-  
-        if (cancelled) return;
-  
-        // 在「要渲染」的這一刻才清空，避免別的 effect 先清
-        textLayerEl.innerHTML = '';
-  
-        const task = (window as any).pdfjsLib.renderTextLayer(args);
+      });
+    } else {
+      const textContent = await page.getTextContent({
+        includeMarkedContent: false,
+        disableCombineTextItems: options.disableCombineTextItems,
+      });
+      args.textContent = textContent; // 舊 API（穩）
+    }
+    
+    if (cancelled) return;
+
+    textLayerEl.innerHTML = ''; // 就在要渲染時清
+    const task = (window as any).pdfjsLib.renderTextLayer(args);
+    
+    try {
         await task.promise;
-        if (cancelled) return;
-  
+        if(cancelled) return;
         hardenTextLayer(textLayerEl);
-  
-        // 簡單驗證
         console.log('[POST] textLayer children =', textLayerEl.children.length);
-        const first = textLayerEl.querySelector<HTMLElement>('div[style*="transform"]');
-        console.log('[POST] first transform =', first && getComputedStyle(first).transform);
-      } catch (e) {
-        if (e instanceof Error && e.name !== 'RenderingCancelledException') {
-           console.error('[TextLayer] render failed:', e);
-        }
+
+    } catch (e) {
+      if (e instanceof Error && e.name !== 'RenderingCancelledException') {
+         console.error('[TextLayer] render failed:', e);
       }
-    })();
-  
-    return () => { cancelled = true; };
-  }, [enabled, page, viewport, dpr, options?.disableCombineTextItems]);
+    }
+  };
+
+  renderText();
+
+  return () => { cancelled = true; };
+}, [enabled, page, viewport, options.disableCombineTextItems]);
 
 
   return { status, viewport, canvasRef, textRef };
@@ -162,7 +165,9 @@ export function PdfPageView(props: {
     >
       <canvas ref={canvasRef} className="canvasLayer" />
       <div ref={textRef} className="textLayer" />
-      {children}
+      <div className="annotationLayer">
+        {children}
+      </div>
     </div>
   );
 }
