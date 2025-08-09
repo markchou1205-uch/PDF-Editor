@@ -42,10 +42,10 @@ export function usePdfPage(
   const renderTaskRef = useRef<RenderTask | null>(null);
 
   // === Canvas Rendering ===
-  const deps = [enabled, page, dpr, viewport?.width, viewport?.height, viewport?.rotation];
-
+  const canvasEl = canvasRef.current;
+  const deps = [enabled, page, canvasEl, dpr, viewport?.width, viewport?.height, viewport?.rotation];
+  
   useEffect(() => {
-    const canvasEl = canvasRef.current;
     if (!enabled || !page || !canvasEl || !viewport) return;
     const ver = ++verRef.current;
   
@@ -78,49 +78,57 @@ export function usePdfPage(
   }, deps);
 
 // === TextLayer Rendering ===
-const depsTL = [enabled, page, viewport?.width, viewport?.height, viewport?.rotation, options?.disableCombineTextItems];
+const textLayerEl = textRef.current;
+const depsTL = [enabled, page, textLayerEl, viewport?.width, viewport?.height, viewport?.rotation];
 
 useEffect(() => {
-    const textLayerEl = textRef.current;
-    if (!enabled || !page || !textLayerEl || !viewport) return;
-    let cancelled = false;
-    const ver = ++verRef.current;
+  if (!enabled || !page || !textLayerEl || !viewport) return;
 
-    // 1) 容器尺寸先就位
-    const host = textLayerEl.parentElement as HTMLElement | null;
-    if (host) {
-        host.style.width  = `${Math.floor(viewport.width / dpr)}px`;
-        host.style.height = `${Math.floor(viewport.height / dpr)}px`;
+  let cancelled = false;
+  const ver = ++verRef.current;
+
+  // 1) 容器尺寸先就位（避免 0x0 白屏/裁切）
+  const host = textLayerEl.parentElement as HTMLElement | null;
+  if (host) {
+    host.style.width  = `${Math.floor(viewport.width/dpr)}px`;
+    host.style.height = `${Math.floor(viewport.height/dpr)}px`;
+  }
+
+  (async () => {
+    // 2) 等下一幀，確保節點已掛載（避免剛好卸載/替換）
+    await new Promise(r => requestAnimationFrame(() => r(null)));
+    if (cancelled || !document.body.contains(textLayerEl)) return;
+
+    try {
+      // 3) 取文字資料（先走舊 API，最穩）
+      const textContent = await page.getTextContent({
+        includeMarkedContent: false,
+        disableCombineTextItems: options.disableCombineTextItems,
+      });
+      if (cancelled || verRef.current !== ver) return;
+
+      // 4) 就在要渲染的這一刻才清空
+      textLayerEl.innerHTML = '';
+
+      const task = (window as any).pdfjsLib.renderTextLayer({
+        container: textLayerEl,
+        viewport,           // ← 與 Canvas 同一個 viewport（你們已 OK）
+        textDivs: [],
+        textContent,        // ← 保證有 items，不會再炸
+      });
+
+      await task.promise;
+      if (cancelled || verRef.current !== ver) return;
+
+      hardenTextLayer(textLayerEl);
+      console.log('[POST] textLayer children =', textLayerEl.children.length);
+
+    } catch (e) {
+      if (!cancelled) console.error('[TextLayer] render failed:', e);
     }
+  })();
 
-    (async () => {
-        try {
-            // 2) 準備來源（先走舊 API，穩定；之後可再切 v4）
-            const textContent = await page.getTextContent({
-                includeMarkedContent: false,
-                disableCombineTextItems: options.disableCombineTextItems,
-            });
-            if (cancelled || verRef.current !== ver) return;
-
-            // 3) 就要渲染時才清空（避免早清）
-            textLayerEl.innerHTML = '';
-
-            const task = (window as any).pdfjsLib.renderTextLayer({
-                container: textLayerEl,
-                viewport,
-                textContent,
-            });
-            await task.promise;
-            if (cancelled || verRef.current !== ver) return;
-
-            hardenTextLayer(textLayerEl);
-            
-        } catch (e) {
-            if (!cancelled) console.error('[TextLayer] render failed:', e);
-        }
-    })();
-
-    return () => { cancelled = true; };
+  return () => { cancelled = true; };
 // eslint-disable-next-line react-hooks/exhaustive-deps
 }, depsTL);
 
