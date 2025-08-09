@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PDFPageProxy, PageViewport, RenderTask, TextContent } from 'pdfjs-dist/types/src/display/api';
 import { TextContentWithStyles } from "../types";
+import { hardenTextLayer, debugTextLayer } from '../lib/debug-utils';
 
 
 const textContentCache = new WeakMap<PDFPageProxy, Promise<TextContentWithStyles>>();
@@ -124,20 +125,19 @@ export function usePdfPage(
 
     textLayerEl.classList.add("textLayer");
     textLayerEl.style.setProperty("--textlayer-color", textColor);
+    textLayerEl.style.setProperty('--scale-factor', String(viewport.scale));
 
     async function run() {
       try {
         setStatus("rendering");
         const cached =
-          textContentCache.get(page) ??
-          page.getTextContent({ includeMarkedContent: true, disableCombineTextItems });
-        textContentCache.set(page, cached);
+          textContentCache.get(page!) ??
+          page!.getTextContent({ includeMarkedContent: true, disableCombineTextItems });
+        textContentCache.set(page!, cached);
         const textContent = await cached;
         if (cancelled || ver !== versionRef.current) return;
 
         textLayerEl.innerHTML = "";
-        textLayerEl.style.setProperty('--scale-factor', String(viewport.scale));
-        
         // @ts-ignore
         const task = (window as any).pdfjsLib.renderTextLayer({
           textContentSource: textContent,
@@ -147,14 +147,15 @@ export function usePdfPage(
         });
         await task.promise;
         if (cancelled || ver !== versionRef.current) return;
-
+        
+        hardenTextLayer(textLayerEl);
         const applied = applyBaselineFix(textLayerEl, textContent, baselineEm);
+        debugTextLayer(textLayerEl);
         setBaselinePx(applied);
         setStatus("done");
       } catch (e:any) {
         if (e?.name === 'RenderingCancelledException') return;
         setStatus("error");
-        // console.error(e);
       }
     }
 

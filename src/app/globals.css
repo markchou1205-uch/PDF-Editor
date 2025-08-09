@@ -119,3 +119,19 @@ body {
 .annotationLayer > * {
     pointer-events: auto;
 }
+
+/* 強制隔離 TextLayer，避免任何全域規則干擾 */
+.textLayer, .textLayer * { all: unset; }              /* 先清空所有繼承/重置（保守：部分舊瀏覽器不完全支援） */
+.textLayer { all: initial; position:absolute; inset:0; transform-origin:0 0; user-select:text; color:red; }
+.textLayer span, .textLayer div {
+  all: initial;
+  position:absolute !important;
+  white-space:pre !important;
+  transform-origin:0 0 !important;
+  font-family: initial !important;
+  font-size: initial !important;
+  line-height: normal !important;
+  letter-spacing: normal !important;
+  text-align: initial !important;
+  text-transform: none !important;
+}
