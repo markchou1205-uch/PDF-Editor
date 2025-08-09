@@ -394,22 +394,22 @@ export default function EditPdfPage() {
   }
 
   const handlePageMouseDown = (e: React.MouseEvent<HTMLDivElement>, pageIndex: number) => {
+    const isObjectMode = editorMode === 'select' || editorMode === 'pan';
+    if(isObjectMode) return;
+
     const pageContainer = e.currentTarget;
     if (!pageContainer) return;
-
-    const isDrawingMode = editorMode === 'shape' || (editorMode === 'image' && !!pendingImage) || editorMode === 'text';
-    if (!isDrawingMode) return;
     
     const rect = pageContainer.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / scale;
-    const y = (e.clientY - rect.top) / scale;
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
 
     if (editorMode === 'text') {
-      dispatch({ type: 'ADD_TEXTBOX', payload: { pageIndex, x, y } });
+      dispatch({ type: 'ADD_TEXTBOX', payload: { pageIndex, x: x / scale, y: y / scale } });
     } else if (editorMode === 'shape' && drawingShape) {
-      dispatch({ type: 'START_DRAWING_SHAPE', payload: { pageIndex, x, y } });
+      dispatch({ type: 'START_DRAWING_SHAPE', payload: { pageIndex, x: x / scale, y: y / scale } });
     } else if (editorMode === 'image' && pendingImage) {
-      dispatch({ type: 'ADD_IMAGE', payload: { pageIndex, x, y } });
+      dispatch({ type: 'ADD_IMAGE', payload: { pageIndex, x: x / scale, y: y / scale } });
     }
   };
   
@@ -564,17 +564,19 @@ export default function EditPdfPage() {
                   <div 
                     ref={mainContainerRef} 
                     className="flex-1 overflow-auto bg-secondary p-4 md:p-8"
-                    style={{cursor: getCursor()}}
-                    onMouseMove={handlePageMouseMove}
-                    onMouseUp={handlePageMouseUp}
                   >
-                    <div className="flex flex-col items-center">
+                    <div 
+                        className="flex flex-col items-center"
+                        style={{cursor: getCursor()}}
+                    >
                       {pageInfos.map((pageInfo, index) => (
                         <div
                           key={pageInfo.pageNumber}
-                          className="mb-4"
                           id={`page-container-${index + 1}`}
+                          className="mb-4 relative"
                           onMouseDown={(e) => handlePageMouseDown(e, index)}
+                          onMouseMove={handlePageMouseMove}
+                          onMouseUp={handlePageMouseUp}
                         >
                           <PdfPage
                             pdfDoc={pdfDoc}
