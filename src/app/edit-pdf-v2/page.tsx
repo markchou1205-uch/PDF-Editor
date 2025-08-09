@@ -80,8 +80,7 @@ type EditorAction =
   | { type: 'SET_ACTIVE_IMAGE'; payload: string | null }
   | { type: 'DESELECT_ALL' }
   | { type: 'TOGGLE_PAGE_SELECTION'; payload: number }
-  | { type: 'SET_MANIPULATING'; payload: boolean }
-  | { type: 'SET_IS_DRAWING'; payload: boolean };
+  | { type: 'SET_MANIPULATING'; payload: boolean };
 
 
 const initialState: EditorState = {
@@ -254,18 +253,17 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
       };
     }
     case 'UPDATE_DRAWING_SHAPE': {
-        if (!state.drawingShape || state.drawingShape.points.length === 0) return state;
+        if (!state.drawingShape || !state.isDrawing || state.drawingShape.points.length === 0) return state;
         const { x, y } = action.payload;
         
         const newShape = { ...state.drawingShape };
       
         if (newShape.type === 'freehand') {
           const newPoints = [...newShape.points, { x, y }];
-          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-          newPoints.forEach(p => {
-            minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
-            maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y);
-          });
+          const minX = Math.min(...newPoints.map(p => p.x));
+          const minY = Math.min(...newPoints.map(p => p.y));
+          const maxX = Math.max(...newPoints.map(p => p.x));
+          const maxY = Math.max(...newPoints.map(p => p.y));
           return { ...state, drawingShape: { ...newShape, points: newPoints, x: minX, y: minY, width: maxX - minX, height: maxY - minY }};
         }
   
@@ -283,7 +281,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
             return { ...state, drawingShape: null, editorMode: 'select', isDrawing: false };
         }
 
-        const finalShape = state.drawingShape;
+        const finalShape = { ...state.drawingShape };
         if (finalShape.width < 5 && finalShape.height < 5 && finalShape.type !== 'freehand') {
             return { ...state, drawingShape: null, editorMode: 'select', isDrawing: false };
         }
@@ -307,8 +305,6 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         }
         return { ...state, selectedPages: newSelected };
     }
-     case 'SET_IS_DRAWING':
-      return { ...state, isDrawing: action.payload };
     default:
       return state;
   }
@@ -386,13 +382,21 @@ export default function EditPdfPage() {
 
   const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {
     let target = e.target as HTMLElement | null;
+    let isClickOnObject = false;
     while(target) {
         if (target.dataset && (target.dataset.draggableTextbox || target.dataset.draggableShape || target.dataset.draggableImage || target.dataset.floatingToolbar || target.dataset.floatingShapeToolbar || target.dataset.floatingImageToolbar)) {
-            return;
+            isClickOnObject = true;
+            break;
+        }
+        if (target.closest('.text-layer')) { // If click is inside text layer, let it be handled for selection
+            isClickOnObject = true;
+            break;
         }
         target = target.parentElement;
     }
-    dispatch({ type: 'DESELECT_ALL' });
+    if(!isClickOnObject) {
+       dispatch({ type: 'DESELECT_ALL' });
+    }
   }
 
   const handlePageMouseDown = (pageIndex: number, x: number, y: number) => {
@@ -452,7 +456,7 @@ export default function EditPdfPage() {
           const pageElement = document.getElementById(`page-${index + 1}`);
           if (pageElement) {
             const pageRect = pageElement.getBoundingClientRect();
-            const visibleTop = Math.max(pageRect.top, containerTop);
+            const visibleTop = Math.max(pageRect.top, containerRect.top);
             const visibleBottom = Math.min(pageRect.bottom, containerRect.bottom);
             const visibleHeight = Math.max(0, visibleBottom - visibleTop);
             const visibility = visibleHeight / pageRect.height;
@@ -660,3 +664,4 @@ export default function EditPdfPage() {
     </div>
   );
 }
+

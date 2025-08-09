@@ -3,6 +3,7 @@
 
 import * as React from "react";
 import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy, type TextContent } from "pdfjs-dist";
+import { Util } from 'pdfjs-dist/legacy/build/pdf';
 import type { PageInfo } from "../types";
 import { Loader2 } from "lucide-react";
 import { useInView } from "react-intersection-observer";
@@ -19,33 +20,52 @@ interface PdfPageProps {
   onPageMouseUp: (pageIndex: number) => void;
 }
 
-function TextLayer({ textContent, scale, isInteractive }: {textContent: TextContent | null, scale: number, isInteractive: boolean}) {
-    if (!textContent) return null;
+function TextLayer({ textContent, scale, isInteractive, viewport }: {textContent: TextContent | null, scale: number, isInteractive: boolean, viewport: any}) {
+    if (!textContent || !viewport) return null;
+
+    const textLayerRef = React.useRef<HTMLDivElement>(null);
+
+    React.useEffect(() => {
+        if (!textLayerRef.current) return;
+    
+        textLayerRef.current.innerHTML = ''; // Clear previous content
+    
+        const textLayerDiv = textLayerRef.current;
+        const textItems = textContent.items;
+        const textStyles = textContent.styles;
+    
+        textItems.forEach((item: any) => {
+            let tx = Util.transform(viewport.transform, item.transform);
+    
+            const style = textStyles[item.fontName];
+            const textDiv = document.createElement('span');
+    
+            textDiv.style.fontFamily = style.fontFamily;
+            textDiv.style.transform = `matrix(${tx.join(',')})`;
+            textDiv.style.fontSize = `${Math.sqrt(tx[2] * tx[2] + tx[3] * tx[3])}px`;
+            textDiv.style.color = Util.makeCssRgb(item.color || [0,0,0]);
+            textDiv.style.left = `${tx[4]}px`;
+            textDiv.style.top = `${tx[5]}px`;
+            textDiv.style.position = 'absolute';
+            textDiv.style.whiteSpace = 'pre';
+            textDiv.style.pointerEvents = 'auto';
+            textDiv.style.userSelect = 'text';
+            textDiv.style.transformOrigin = '0% 0%';
+            
+            textDiv.textContent = item.str;
+            textLayerDiv.appendChild(textDiv);
+        });
+    
+      }, [textContent, viewport]);
+
 
     return (
-        <div className={cn(
+        <div 
+            ref={textLayerRef}
+            className={cn(
             "absolute top-0 left-0 w-full h-full text-layer", 
             !isInteractive && "pointer-events-none"
         )}>
-            {textContent.items.map((item: any, idx) => {
-                 
-                const style: React.CSSProperties = {
-                    left: `${item.transform[4] * scale}px`,
-                    top: `${item.transform[5] * scale}px`,
-                    height: `${item.height * scale}px`,
-                    width: `${item.width * scale}px`,
-                    fontFamily: item.fontName,
-                    fontSize: `${item.height * scale}px`,
-                    lineHeight: 1,
-                    transform: `scaleX(${item.transform[0]})`,
-                    transformOrigin: 'left bottom',
-                    position: 'absolute',
-                    whiteSpace: 'pre',
-                    pointerEvents: 'auto',
-                    userSelect: 'text',
-                 };
-                return <span key={idx} style={style}>{item.str}</span>
-            })}
         </div>
     )
 }
@@ -66,6 +86,7 @@ export function PdfPage({
   const [isRendering, setIsRendering] = React.useState(false);
   const [hasBeenRendered, setHasBeenRendered] = React.useState(false);
   const [textContent, setTextContent] = React.useState<TextContent | null>(null);
+  const [viewport, setViewport] = React.useState<any>(null);
   const renderTaskRef = React.useRef<RenderTask | null>(null);
 
   const { ref: inViewRef, inView } = useInView({
@@ -89,16 +110,17 @@ export function PdfPage({
         if (isCancelled) return;
 
         const renderScale = 2 * (window.devicePixelRatio || 1);
-        const viewport = pageProxy.getViewport({ scale: renderScale, rotation: 0 });
+        const pageViewport = pageProxy.getViewport({ scale: renderScale, rotation: 0 });
+        setViewport(pageViewport);
         
         // Render Canvas
         const canvas = canvasRef.current;
         if (canvas) {
             const ctx = canvas.getContext("2d");
             if (ctx) {
-                canvas.height = viewport.height;
-                canvas.width = viewport.width;
-                const renderContext = { canvasContext: ctx, viewport: viewport };
+                canvas.height = pageViewport.height;
+                canvas.width = pageViewport.width;
+                const renderContext = { canvasContext: ctx, viewport: pageViewport };
                 if (renderTaskRef.current) renderTaskRef.current.cancel();
                 
                 const renderTask = pageProxy.render(renderContext);
@@ -107,14 +129,13 @@ export function PdfPage({
             }
         }
        
-
         if (isCancelled) return;
         
         // Extract Text Layer
-        const textContent = await pageProxy.getTextContent();
+        const extractedTextContent = await pageProxy.getTextContent();
         if (isCancelled) return;
 
-        setTextContent(textContent);
+        setTextContent(extractedTextContent);
         setIsRendering(false);
         setHasBeenRendered(true);
 
@@ -169,6 +190,10 @@ export function PdfPage({
   }
 
   const handleMouseDown = (e: React.MouseEvent) => {
+      const target = e.target as HTMLElement;
+      // Prevent triggering drawing if clicking on an existing object control handle
+      if (target.dataset.resize || target.dataset.draggableShape || target.dataset.draggableImage || target.dataset.draggableTextbox) return;
+
       if (!isDrawingMode) return;
       const {x, y} = getCoordsFromEvent(e);
       onPageMouseDown(pageInfo.pageNumber - 1, x / scale, y / scale);
@@ -207,30 +232,31 @@ export function PdfPage({
             transformOrigin: 'center center',
           }}
           className="page-canvas-container"
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
         >
           {/* Layer 1: Canvas for PDF rendering */}
           <canvas 
             ref={canvasRef} 
-            className="absolute top-0 left-0 z-0" 
-            style={{ width: '100%', height: '100%'}} 
+            className="absolute top-0 left-0 z-10" 
+            style={{ width: '100%', height: '100%', pointerEvents: 'none' }} 
           />
           
           {/* Layer 2: Text Layer for selection */}
-          <TextLayer textContent={textContent} scale={scale} isInteractive={!isDrawingMode && !isManipulatingObject} />
+          <TextLayer 
+            textContent={textContent} 
+            scale={scale} 
+            isInteractive={!isDrawingMode && !isManipulatingObject}
+            viewport={viewport}
+          />
           
           {/* Layer 3: Annotations (Shapes, Images, TextBoxes) */}
            <div className="absolute top-0 left-0 w-full h-full z-20 pointer-events-none">
                 {children}
            </div>
 
-           {/* Layer 4: Drawing Pane */}
-            <div 
-                className="absolute top-0 left-0 w-full h-full z-30"
-                style={{pointerEvents: isDrawingMode ? 'auto' : 'none'}}
-                onMouseDown={handleMouseDown}
-                onMouseMove={handleMouseMove}
-                onMouseUp={handleMouseUp}
-            />
+           {/* Layer 4: Drawing Pane - this is implicitly handled by the main container's events now */}
         </div>
 
       {/* Loading Indicator */}
@@ -242,3 +268,4 @@ export function PdfPage({
     </div>
   );
 }
+
