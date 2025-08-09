@@ -159,7 +159,7 @@ useEffect(() => {
             textLayerEl.innerHTML = '';
             
             const task = (window as any).pdfjsLib.renderTextLayer({
-                textContent,
+                textContentSource: textContent,
                 container: textLayerEl,
                 viewport,
                 textDivs: [], 
@@ -334,3 +334,5 @@ function dumpFirstTextNode(textLayerEl: HTMLElement) {
     }
     console.groupEnd();
 }
+
+    
