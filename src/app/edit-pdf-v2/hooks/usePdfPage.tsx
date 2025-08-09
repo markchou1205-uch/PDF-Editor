@@ -4,84 +4,48 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PDFPageProxy, PageViewport, RenderTask } from 'pdfjs-dist/types/src/display/api';
 import type { TextContentWithStyles } from "../types";
-import { hardenTextLayer } from "../lib/harden-text-layer";
 
 const textContentCache = new WeakMap<PDFPageProxy, Promise<TextContentWithStyles>>();
-
-function median(a: number[]) {
-  const b = a.slice().sort((x, y) => x - y);
-  const m = Math.floor(b.length / 2);
-  return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : 0;
-}
-
-function applyBaselineFix(el: HTMLElement, opts: { textContent: TextContentWithStyles; manualEm: number }) {
-  let fixPx: number | null = null;
-  const { textContent, manualEm } = opts;
-  const styles = textContent?.styles;
-  if (styles && typeof styles === "object") {
-    const shifts: number[] = [];
-    for (const k in styles) {
-      const s = styles[k];
-      const ascent = typeof s?.ascent === "number" ? s.ascent : null;
-      const fs = typeof s?.fontSize === "number" ? s.fontSize : null;
-      if (ascent != null && fs != null) shifts.push((0.5 - ascent) * fs);
-    }
-    if (shifts.length) fixPx = median(shifts);
-  }
-  if (fixPx == null) {
-    const first = el.querySelector<HTMLElement>("span,div");
-    const fs = first ? parseFloat(getComputedStyle(first).fontSize || "16") : 16;
-    fixPx = manualEm * fs;
-  }
-  const applied = -fixPx!;
-  el.style.setProperty("--baseline-fix", `${applied}px`);
-  el.setAttribute("data-baseline-fix", "true");
-  return applied;
-}
-
-function debugTextLayer(root: HTMLElement) {
-  if (!root) return;
-  const divs = root.querySelectorAll('div[style*="transform"]');
-  if (root.children.length > 0 && divs.length === 0) {
-    console.error('[TL CHECK] No text divs with transform were found, which means renderTextLayer is still not receiving the correct source.');
-  }
-}
-
 
 export type UsePdfPageOpts = {
   enabled?: boolean;
   maxDpr?: number;
-  textColor?: string;
-  baselineEm?: number;
-  disableCombineTextItems?: boolean;
+  rotation?: number;
+  scale?: number;
   debug?: boolean;
 };
 
 export function usePdfPage(
   page: PDFPageProxy | null,
-  viewport: PageViewport | null,
-  canvasEl: HTMLCanvasElement | null,
-  textLayerEl: HTMLDivElement | null,
   options: UsePdfPageOpts = {}
 ) {
   const {
     enabled = true,
     maxDpr = 2,
+    rotation = 0,
+    scale = 1,
     debug = false,
   } = options;
 
   const [status, setStatus] = useState<"idle"|"rendering"|"done"|"error">("idle");
-  const [baselinePx, setBaselinePx] = useState(0);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const textRef = useRef<HTMLDivElement | null>(null);
 
   const dpr = useMemo(() => (typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, maxDpr) : 1), [maxDpr]);
+  
+  const viewport = useMemo(() => {
+    if(!page) return null;
+    return page.getViewport({ scale, rotation });
+  }, [page, scale, rotation]);
 
   const verRef = useRef(0);
   const renderTaskRef = useRef<RenderTask | null>(null);
 
-  const deps = [enabled, page, canvasEl, textLayerEl, dpr, viewport?.width, viewport?.height, viewport?.rotation, viewport?.scale];
+  const deps = [enabled, page, dpr, viewport?.width, viewport?.height, viewport?.rotation, viewport?.scale];
 
-  // === Canvas 渲染 ===
+  // === Canvas Rendering ===
   useEffect(() => {
+    const canvasEl = canvasRef.current;
     if (!enabled || !page || !viewport || !canvasEl) return;
     const ver = ++verRef.current;
 
@@ -105,8 +69,9 @@ export function usePdfPage(
     return () => { cancelAnimationFrame(raf); renderTaskRef.current?.cancel(); };
 }, deps);
 
-// === TextLayer 渲染 ===
+// === TextLayer Rendering ===
 useEffect(() => {
+    const textLayerEl = textRef.current;
     if (!enabled || !page || !viewport || !textLayerEl) return;
     const ver = ++verRef.current;
     let cancelled = false;
@@ -148,17 +113,6 @@ useEffect(() => {
 
             if (cancelled || verRef.current !== ver) return;
 
-            // No longer calling hardenTextLayer
-
-            if (textContent) {
-                const applied = applyBaselineFix(textLayerEl, { textContent, manualEm: options.baselineEm ?? 0.5 });
-                setBaselinePx(applied);
-            }
-
-            if (debug) {
-              debugTextLayer(textLayerEl);
-            }
-
             setStatus("done");
 
         } catch (e: any) {
@@ -172,23 +126,20 @@ useEffect(() => {
 }, deps);
 
 
-  return { status, baselinePx, dpr };
+  return { status, viewport, canvasRef, textRef };
 }
 
-/** 頁面視圖：給頁面寬高、ref 交給 hook 使用 */
+/** Page View Component: Provides page dimensions and refs for the hook to use */
 export function PdfPageView(props: {
   page: PDFPageProxy | null;
-  viewport: PageViewport | null;
   enabled?: boolean;
   className?: string;
-  options?: UsePdfPageOpts;
+  options?: Omit<UsePdfPageOpts, 'enabled'>;
   children?: React.ReactNode;
 }) {
-  const { page, viewport, enabled = true, className, options, children } = props;
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const textRef = useRef<HTMLDivElement | null>(null);
-
-  const { status } = usePdfPage(page, viewport, canvasRef.current, textRef.current, {
+  const { page, enabled = true, className, options, children } = props;
+  
+  const { status, viewport, canvasRef, textRef } = usePdfPage(page, {
     enabled,
     ...options,
   });

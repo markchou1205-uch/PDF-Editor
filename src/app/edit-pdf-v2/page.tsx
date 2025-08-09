@@ -504,17 +504,6 @@ export default function EditPdfPage() {
     return 'default';
   }
   
-  const viewports = React.useMemo(() => {
-    return Array.from({ length: pageInfos.length }).map((_, index) => {
-        const pageInfo = pageInfos[index];
-        const pageProxy = pageProxies.get(index);
-        if (pageInfo && pageProxy) {
-            return pageProxy.getViewport({ scale, rotation: pageInfo.rotation });
-        }
-        return null;
-    });
-  }, [pageInfos, pageProxies, scale]);
-  
   return (
     <div className="flex h-screen w-full bg-slate-50 text-foreground overflow-hidden font-sans">
        <Toaster />
@@ -562,15 +551,15 @@ export default function EditPdfPage() {
                                 onMouseMove={handlePageMouseMove}
                             >
                             {pageInfos.map((pageInfo, index) => {
-                                const viewport = viewports[index];
                                 return (
                                 <div key={`${pageInfo.pageNumber}`} data-index={index} className="my-4" onMouseDown={(e) => handlePageMouseDown(e, index)}
                                 >
                                     <PdfPageView
                                         page={pageProxies.get(index) ?? null}
-                                        viewport={viewport}
                                         enabled={!!visiblePages[index]}
                                         options={{
+                                            scale,
+                                            rotation: pageInfo.rotation,
                                             debug: true,
                                         }}
                                     >
