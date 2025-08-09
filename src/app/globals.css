@@ -98,15 +98,17 @@ body {
 .textLayer[data-baseline-fix="true"] {
   transform: translateY(var(--baseline-fix));
 }
-.textLayer > span, .textLayer > div {
+.textLayer > span,
+.textLayer > div {
   position: absolute !important;
   white-space: pre !important;
   transform-origin: 0 0 !important;
-  /* Prohibit properties that destroy positioning/wrapping/alignment */
   font-family: initial !important;
-  text-align: initial !important;
+  font-size: initial !important;
   line-height: normal !important;
   letter-spacing: normal !important;
+  text-align: initial !important;
+  text-transform: none !important;
 }
 .annotationLayer {
     position: absolute;

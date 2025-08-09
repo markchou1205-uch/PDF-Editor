@@ -27,10 +27,11 @@ import { useInView } from "react-intersection-observer";
 
 if (typeof window !== "undefined") {
   pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
-  pdfjs.GlobalWorkerOptions.disableFontFace = false;
   pdfjs.GlobalWorkerOptions.cMapUrl = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/cmaps/`;
   pdfjs.GlobalWorkerOptions.cMapPacked = true;
   pdfjs.GlobalWorkerOptions.standardFontDataUrl = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/standard_fonts/`;
+  // @ts-ignore
+  pdfjs.GlobalWorkerOptions.disableFontFace = false;
 }
 
 export type EditorMode = "select" | "pan" | "text" | "shape" | "image";
@@ -782,3 +783,4 @@ const PageContainer = React.memo(function PageContainer({
         </div>
     );
 });
+

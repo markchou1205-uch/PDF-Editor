@@ -34,7 +34,6 @@ export function PdfPage({
     const [viewport, setViewport] = React.useState<PageViewport | null>(null);
     
     const renderTaskRef = React.useRef<RenderTask | null>(null);
-    const textRenderTaskRef = React.useRef<{ promise: Promise<void> } | null>(null);
     const isTextRendering = React.useRef(false);
 
     const { pageNumber, rotation } = pageInfo;
@@ -82,7 +81,7 @@ export function PdfPage({
                 // Render Text Layer
                 if (textLayerDiv && !isTextRendering.current) {
                     try {
-                        let textContent: TextContentWithStyles | null = cachedTextContent ?? null;
+                        let textContent = cachedTextContent;
                         if (!textContent) {
                             const newContent = await pageProxy.getTextContent({ includeMarkedContent: true }) as TextContentWithStyles;
                             if (isCancelled) return;
