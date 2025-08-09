@@ -29,9 +29,6 @@ if (typeof window !== "undefined") {
     pdfjs.GlobalWorkerOptions.cMapUrl = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/cmaps/`;
     pdfjs.GlobalWorkerOptions.cMapPacked = true;
     pdfjs.GlobalWorkerOptions.standardFontDataUrl = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/standard_fonts/`;
-    // @ts-ignore
-    pdfjs.GlobalWorkerOptions.disableFontFace = false;
-    // @ts-ignore
     (window as any).pdfjsLib = pdfjs;
 }
 
