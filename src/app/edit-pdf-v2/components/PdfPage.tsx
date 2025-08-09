@@ -96,11 +96,19 @@ export function PdfPage({
 
   const pageNumber = pageInfo.pageNumber;
   const rotation = pageInfo.rotation;
+  
+  const lastRendered = React.useRef({scale, rotation});
 
   React.useEffect(() => {
     let isCancelled = false;
+
+    const needsReRender = lastRendered.current.scale !== scale || lastRendered.current.rotation !== rotation;
+    if (needsReRender) {
+      setHasBeenRendered(false);
+      setTextContent(null);
+    }
     
-    if (!inView || hasBeenRendered) return;
+    if (!inView || (hasBeenRendered && !needsReRender)) return;
 
     const renderPage = async () => {
       setIsRendering(true);
@@ -138,6 +146,7 @@ export function PdfPage({
         setTextContent(extractedTextContent);
         setIsRendering(false);
         setHasBeenRendered(true);
+        lastRendered.current = { scale, rotation };
 
       } catch (error: any) {
         if (error.name !== 'RenderingCancelledException') {
@@ -161,13 +170,7 @@ export function PdfPage({
         renderTaskRef.current = null;
       }
     };
-  }, [inView, hasBeenRendered, pdfDoc, pageNumber]);
-  
-  React.useEffect(() => {
-    setHasBeenRendered(false);
-    setTextContent(null);
-  }, [scale, rotation]);
-
+  }, [inView, hasBeenRendered, pdfDoc, pageNumber, scale, rotation]);
 
   const isRotated = pageInfo.rotation % 180 !== 0;
   
@@ -232,14 +235,11 @@ export function PdfPage({
             transformOrigin: 'center center',
           }}
           className="page-canvas-container"
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
         >
           {/* Layer 1: Canvas for PDF rendering */}
           <canvas 
             ref={canvasRef} 
-            className="absolute top-0 left-0 z-10" 
+            className="absolute top-0 left-0 z-0" 
             style={{ width: '100%', height: '100%', pointerEvents: 'none' }} 
           />
           
@@ -256,7 +256,14 @@ export function PdfPage({
                 {children}
            </div>
 
-           {/* Layer 4: Drawing Pane - this is implicitly handled by the main container's events now */}
+           {/* Layer 4: Drawing Pane - listens for mouse events to create new annotations */}
+            <div 
+                className="absolute top-0 left-0 w-full h-full z-30 drawing-pane"
+                style={{pointerEvents: isDrawingMode ? 'auto' : 'none'}}
+                onMouseDown={handleMouseDown}
+                onMouseMove={handleMouseMove}
+                onMouseUp={handleMouseUp}
+            />
         </div>
 
       {/* Loading Indicator */}
@@ -269,3 +276,4 @@ export function PdfPage({
   );
 }
 
+    
