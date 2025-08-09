@@ -35,7 +35,7 @@ function TextLayer({ textContent, scale, isTextSelectable }: TextLayerProps) {
     return (
         <div
             ref={textLayerRef}
-            className={cn("textLayer z-20", isTextSelectable ? 'pointer-events-auto' : 'pointer-events-none')}
+            className={cn("textLayer absolute top-0 left-0 w-full h-full z-20", isTextSelectable ? 'pointer-events-auto' : 'pointer-events-none')}
         />
     );
 }
@@ -59,6 +59,7 @@ export function PdfPage({
     const pageContainerRef = React.useRef<HTMLDivElement>(null);
     const [textContent, setTextContent] = React.useState<TextContent | null>(null);
     const [isRendering, setIsRendering] = React.useState(false);
+    const [hasBeenRendered, setHasBeenRendered] = React.useState(false);
 
     const { pageNumber, rotation } = pageInfo;
 
@@ -103,13 +104,8 @@ export function PdfPage({
                 }
 
                 if (isCancelled) return;
-
-                // Text Content Loading for TextLayer
-                const newTextContent = await pageProxy.getTextContent();
-                if (isCancelled) return;
-                // @ts-ignore
-                newTextContent.viewport = viewport; // Attach viewport for TextLayer
-                setTextContent(newTextContent as TextContent);
+                
+                setHasBeenRendered(true);
 
             } catch (error: any) {
                 if (error.name !== 'RenderingCancelledException') {
@@ -119,30 +115,54 @@ export function PdfPage({
                 if (!isCancelled) {
                     setIsRendering(false);
                 }
-                // Cleanup
                 pageProxy?.cleanup();
             }
         };
+        
+        const renderText = async () => {
+             if (!pdfDoc || !hasBeenRendered) return;
+             let pageProxy: PDFPageProxy | null = null;
+             try {
+                pageProxy = await pdfDoc.getPage(pageNumber);
+                if (isCancelled) return;
+
+                const viewport = pageProxy.getViewport({ scale, rotation });
+                const newTextContent = await pageProxy.getTextContent();
+                if (isCancelled) return;
+                
+                 // @ts-ignore
+                newTextContent.viewport = viewport; // Attach viewport for TextLayer
+                setTextContent(newTextContent as TextContent);
+
+             } catch (error: any) {
+                if (error.name !== 'RenderingCancelledException') {
+                     console.error(`Failed to render text for page ${pageNumber}`, error);
+                }
+             } finally {
+                pageProxy?.cleanup();
+             }
+        }
 
         renderPage();
+        renderText();
 
         return () => {
             isCancelled = true;
             renderTask?.cancel();
         };
-    }, [pdfDoc, pageNumber, scale, rotation]);
+    }, [pdfDoc, pageNumber, scale, rotation, hasBeenRendered]);
 
     return (
         <div ref={pageContainerRef} className="relative bg-white shadow-lg">
-            <canvas ref={canvasRef} className="z-10 absolute top-0 left-0" />
+            <canvas ref={canvasRef} className="absolute top-0 left-0 z-10" />
             {textContent && <TextLayer textContent={textContent} scale={scale} isTextSelectable={isTextSelectable} />}
             <div
-                className="absolute top-0 left-0 w-full h-full"
+                className="absolute top-0 left-0 w-full h-full z-30"
                 style={{ pointerEvents: isTextSelectable ? 'none' : 'auto' }}
             >
                 {children}
             </div>
-            {(isRendering || !textContent) && (
+            {isRendering && (
                 <div className="absolute inset-0 bg-white/50 flex items-center justify-center z-50">
                     <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
                 </div>

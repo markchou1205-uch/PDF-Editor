@@ -59,7 +59,7 @@ export function FloatingImageToolbar({ image, onUpdate }: FloatingImageToolbarPr
   }
 
   return (
-    <div data-floating-image-toolbar="true" className="absolute top-20 left-1/2 -translate-x-1/2 z-30">
+    <div data-floating-image-toolbar="true" className="absolute top-20 left-1/2 -translate-x-1/2 z-40">
       <div className="flex items-center justify-center gap-2 rounded-md bg-white text-slate-700 p-1 shadow-lg border">
         
         <Input 
