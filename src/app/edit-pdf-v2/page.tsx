@@ -3,8 +3,7 @@
 
 import * as React from "react";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
-import * as pdfjs from "pdfjs-dist";
-import "pdfjs-dist/build/pdf.worker.entry";
+import * as pdfjs from "pdfjs-dist/build/pdf";
 
 import { useToast } from "@/hooks/use-toast";
 import { Toaster } from "@/components/ui/toaster";
@@ -23,10 +22,10 @@ import { FloatingShapeToolbar } from "./components/FloatingShapeToolbar";
 import { FloatingImageToolbar } from "./components/FloatingImageToolbar";
 import { DraggableShape } from "./components/DraggableShape";
 import { DraggableImage } from "./components/DraggableImage";
-import { useInView } from "react-intersection-observer";
 import { PdfPageView } from "./hooks/usePdfPage";
 
 if (typeof window !== "undefined") {
+  pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
   pdfjs.GlobalWorkerOptions.cMapUrl = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/cmaps/`;
   pdfjs.GlobalWorkerOptions.cMapPacked = true;
   pdfjs.GlobalWorkerOptions.standardFontDataUrl = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/standard_fonts/`;
@@ -427,7 +426,7 @@ export default function EditPdfPage() {
     const isObjectMode = editorMode === 'select' || editorMode === 'pan';
     if(isObjectMode) return;
 
-    const pageContainer = e.currentTarget;
+    const pageContainer = e.currentTarget.querySelector('.page');
     if (!pageContainer) return;
     
     const rect = pageContainer.getBoundingClientRect();
@@ -446,7 +445,9 @@ export default function EditPdfPage() {
   const handlePageMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!isDrawing) return;
     
-    const pageContainer = e.currentTarget;
+    const pageContainer = (e.target as HTMLElement).closest('[data-index]')?.querySelector('.page');
+    if (!pageContainer) return;
+
     const rect = pageContainer.getBoundingClientRect();
     const x = (e.clientX - rect.left) / scale;
     const y = (e.clientY - rect.top) / scale;
@@ -500,7 +501,7 @@ export default function EditPdfPage() {
         const nodes = root.querySelectorAll<HTMLElement>("[data-index]");
         nodes.forEach(n => obs.observe(n));
         return () => obs.disconnect();
-    }, [pageInfos.length]);
+    }, [pageInfos.length, pageProxies]);
 
   const activeTextBox = React.useMemo(() => textBoxes.find(tb => tb.id === activeTextBoxId) || null, [textBoxes, activeTextBoxId]);
   const activeShape = React.useMemo(() => shapes.find(s => s.id === activeShapeId) || null, [shapes, activeShapeId]);
@@ -522,7 +523,7 @@ export default function EditPdfPage() {
 
   const viewports = React.useMemo(() => {
     return pageProxies.size > 0 ? pageInfos.map(p => pageProxies.get(p.pageNumber - 1)?.getViewport({ scale, rotation: p.rotation })) : [];
-  }, [pageInfos, pageProxies, scale]);
+  }, [pageInfos, pageProxies, scale, pageInfos.length]);
   
   return (
     <div className="flex h-screen w-full bg-slate-50 text-foreground overflow-hidden font-sans">
@@ -570,12 +571,20 @@ export default function EditPdfPage() {
                                 style={{cursor: getCursor()}}
                                 onMouseMove={handlePageMouseMove}
                             >
-                            {pageInfos.map((pageInfo, index) => (
-                                <div key={pageInfo.pageNumber} data-index={index} onMouseDown={(e) => handlePageMouseDown(e, index)}>
+                            {pageInfos.map((pageInfo, index) => {
+                                const viewport = viewports[index];
+                                return (
+                                <div key={pageInfo.pageNumber} data-index={index} className="my-4" onMouseDown={(e) => handlePageMouseDown(e, index)}>
                                     <PdfPageView
                                         page={pageProxies.get(index) ?? null}
-                                        viewport={viewports[index]}
+                                        viewport={viewport}
                                         enabled={!!visiblePages[index]}
+                                        options={{
+                                            textColor: "transparent",
+                                            baselineEm: 0.5,
+                                            disableCombineTextItems: false,
+                                            maxDpr: 2,
+                                        }}
                                     >
                                         <div className="absolute top-0 left-0 w-full h-full pointer-events-none z-30">
                                             {drawingShape && drawingShape.pageIndex === index && (
@@ -627,7 +636,7 @@ export default function EditPdfPage() {
                                         </div>
                                     </PdfPageView>
                                 </div>
-                            ))}
+                            )})}
                             </div>
                         </div>
                     ) : (
@@ -701,3 +710,5 @@ export default function EditPdfPage() {
     </div>
   );
 }
+
+    

@@ -76,46 +76,40 @@ body {
   overflow: hidden;
   contain: layout paint size;
   box-shadow: 0 0 10px rgba(0,0,0,0.1);
-  margin-bottom: 1rem;
 }
-.canvasLayer {
+.canvasLayer, .annotationLayer {
   position: absolute;
   inset: 0;
   z-index: 10;
 }
+.annotationLayer {
+    z-index: 30;
+    pointer-events: none;
+}
+.annotationLayer > * {
+    pointer-events: auto;
+}
 
-.textLayer {
-  position: absolute;
-  inset: 0;
-  transform-origin: 0 0;
-  user-select: text;
+.textLayer { 
+  position:absolute; 
+  inset:0; 
+  transform-origin:0 0; 
+  user-select:text; 
+  color:var(--textlayer-color, red); 
+  --baseline-fix:0px; 
   z-index: 20;
-  color: var(--textlayer-color, red);
-  --baseline-fix: 0px;
 }
-.textLayer[data-baseline-fix="true"] {
-  transform: translateY(var(--baseline-fix));
+.textLayer[data-baseline-fix="true"] { 
+  transform: translateY(var(--baseline-fix)); 
 }
-.textLayer span,
-.textLayer div {
-  position: absolute !important;
-  white-space: pre !important;
-  transform-origin: 0 0 !important;
+.textLayer > span, .textLayer > div {
+  position:absolute !important; 
+  white-space:pre !important; 
+  transform-origin:0 0 !important;
   font-family: initial !important;
   font-size: initial !important;
   line-height: normal !important;
   letter-spacing: normal !important;
   text-align: initial !important;
   text-transform: none !important;
-}
-
-.annotationLayer {
-    position: absolute;
-    inset: 0;
-    z-index: 30;
-    pointer-events: none;
-}
-
-.annotationLayer > * {
-    pointer-events: auto;
 }
