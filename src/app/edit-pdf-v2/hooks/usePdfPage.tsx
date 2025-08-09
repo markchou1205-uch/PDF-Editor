@@ -138,7 +138,7 @@ export function usePdfPage(
         (async () => {
             try {
                 let textContent: TextContentWithStyles | null = null;
-
+                
                 if (page.streamTextContent) {
                     const stream = page.streamTextContent({
                         includeMarkedContent: false,
@@ -155,19 +155,28 @@ export function usePdfPage(
                         done = isDone;
                     }
                     const decoder = new TextDecoder();
-                    const jsonString = decoder.decode(new Blob(chunks));
+                    
+                    const totalLength = chunks.reduce((acc, chunk) => acc + chunk.length, 0);
+                    const concatenated = new Uint8Array(totalLength);
+                    let offset = 0;
+                    for (const chunk of chunks) {
+                        concatenated.set(chunk, offset);
+                        offset += chunk.length;
+                    }
+                    
+                    const jsonString = decoder.decode(concatenated);
                     textContent = JSON.parse(jsonString) as TextContentWithStyles;
                 } else {
                     textContent = await (textContentCache.get(page) ?? page.getTextContent({
                         includeMarkedContent: false,
-                        disableCombineTextItems: options.disableCombineTextItems,
+                        disableCombineTextItems: options.disableCombineTextItems
                     }));
                 }
-                
+
                 if (!textContent) return;
                 textContentCache.set(page, Promise.resolve(textContent));
                 if (cancelled || verRef.current !== ver) return;
-                
+
                 textLayerEl.innerHTML = '';
                 
                 const task = (window as any).pdfjsLib.renderTextLayer({
@@ -176,14 +185,20 @@ export function usePdfPage(
                     viewport,
                     textDivs: [],
                 });
-
+            
                 await task.promise;
                 if (cancelled || verRef.current !== ver) return;
 
                 dumpFirstTextNode(textLayerEl);
                 hardenTextLayer(textLayerEl);
-                countTransformedDivs(textLayerEl);
-
+                (function countTransformedDivs(root: HTMLElement) {
+                    const divs = root.querySelectorAll('div[style*="transform"]');
+                    console.log('[TL CHECK] transformed text divs:', divs.length);
+                    if (divs.length === 0) {
+                        console.error('[TL CHECK] 沒有任何帶 transform 的文字 div，代表 renderTextLayer 仍沒吃到正確來源。');
+                    }
+                })(textLayerEl);
+            
                 const applied = applyBaselineFix(textLayerEl, { textContent, manualEm: options.baselineEm ?? 0.5 });
                 setBaselinePx(applied);
                 setStatus("done");
@@ -191,17 +206,17 @@ export function usePdfPage(
                 if (options.debug) {
                     const sameRef = (window as any).__vp_canvas === viewport && (window as any).__vp_text === viewport;
                     if (!sameRef) {
-                        console.warn('[PDF DEBUG] Canvas and TextLayer are not using the same viewport object reference. Please ensure the same variable is passed to both.');
+                        console.warn('[PDF DEBUG] Canvas 與 TextLayer 未共用同一個 viewport 物件引用。請確保同一變數傳兩邊。');
                     }
                     const info = sampleTextLayerInfo(textLayerEl);
                     if (info.count === 0) {
-                        console.error('[PDF DEBUG] TextLayer is empty: renderTextLayer may not have run or was cleared.');
+                        console.error('[PDF DEBUG] TextLayer 空白：renderTextLayer 可能沒跑或被清空。');
                     }
                     if (info.matrix === 'none' || !matHasRotation(info.matrix)) {
-                        console.warn('[PDF DEBUG] TextLayer child element transform is not a matrix or has no rotation component, it may not have been rendered with the latest viewport.', info.matrix);
+                        console.warn('[PDF DEBUG] TextLayer 子元素 transform 不是 matrix 或無旋轉分量，可能未用最新 viewport 渲染。', info.matrix);
                     }
                     if (!fontFaceInjected()) {
-                        console.warn("[PDF DEBUG] Fonts not injected (FontFace blob:false). Check CSP: font-src data: blob:; style-src 'unsafe-inline' blob:; and ensure disableFontFace=false.");
+                        console.warn("[PDF DEBUG] 字型尚未注入 (FontFace blob:false)。請確認 CSP：font-src data: blob:; style-src 'unsafe-inline' blob:; 並確保 disableFontFace=false。");
                     }
                     const hud = mountHud(textLayerEl);
                     hud({
@@ -333,16 +348,8 @@ function dumpFirstTextNode(textLayerEl: HTMLElement) {
       white_space: comp.whiteSpace,
     });
     if (/transform\s*:/.test(attr) && (comp.transform === 'none' || !comp.transform)) {
-      console.error('[TL SNAPSHOT] CSS rule is overriding transform (check for transform: none !important or all:* reset).');
+      console.error('[TL SNAPSHOT] CSS 規則覆蓋了 transform（檢查是否有 transform: none !important 或 all:* 重置）。');
     }
     console.groupEnd();
-}
-
-function countTransformedDivs(root: HTMLElement) {
-  const divs = root.querySelectorAll('div[style*="transform"]');
-  console.log('[TL CHECK] transformed text divs:', divs.length);
-  if (divs.length === 0) {
-    console.error('[TL CHECK] No transformed text divs were generated, meaning renderTextLayer did not receive the correct source.');
-  }
 }
     
