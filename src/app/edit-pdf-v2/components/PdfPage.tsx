@@ -20,7 +20,7 @@ interface PdfPageProps {
   onPageMouseUp: (pageIndex: number) => void;
 }
 
-function TextLayer({ pdfjs, textContent, scale, isInteractive, viewport }: {pdfjs: PDFJSStatic, textContent: TextContent | null, scale: number, isInteractive: boolean, viewport: any}) {
+function TextLayer({ pdfjs, textContent, scale, isInteractive, viewport }: {pdfjs: PDFJSStatic, textContent: TextContent | null, isInteractive: boolean, viewport: any}) {
     if (!textContent || !viewport) return null;
 
     const textLayerRef = React.useRef<HTMLDivElement>(null);
@@ -28,7 +28,7 @@ function TextLayer({ pdfjs, textContent, scale, isInteractive, viewport }: {pdfj
     React.useEffect(() => {
         if (!textLayerRef.current) return;
     
-        textLayerRef.current.innerHTML = ''; // Clear previous content
+        textLayerRef.current.innerHTML = ''; 
     
         const textLayerDiv = textLayerRef.current;
         const textItems = textContent.items;
@@ -85,7 +85,6 @@ export function PdfPage({
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const pageContainerRef = React.useRef<HTMLDivElement>(null);
   const [isRendering, setIsRendering] = React.useState(false);
-  const [hasBeenRendered, setHasBeenRendered] = React.useState(false);
   const [textContent, setTextContent] = React.useState<TextContent | null>(null);
   const [viewport, setViewport] = React.useState<any>(null);
   const renderTaskRef = React.useRef<RenderTask | null>(null);
@@ -104,16 +103,11 @@ export function PdfPage({
     let isCancelled = false;
     let pageProxy: PDFPageProxy | null = null;
 
-    const needsReRender = lastRendered.current.scale !== scale || lastRendered.current.rotation !== rotation;
+    if (!inView) return;
     
-    if (!inView || (hasBeenRendered && !needsReRender)) return;
-
     const renderPage = async () => {
-      if (needsReRender) {
-        setHasBeenRendered(false);
-        setTextContent(null);
-      }
       setIsRendering(true);
+      setTextContent(null);
       try {
         pageProxy = await pdfDoc.getPage(pageNumber);
         if (isCancelled) return;
@@ -122,7 +116,6 @@ export function PdfPage({
         const pageViewport = pageProxy.getViewport({ scale: renderScale, rotation: 0 });
         setViewport(pageViewport);
         
-        // Render Canvas
         const canvas = canvasRef.current;
         if (canvas) {
             const ctx = canvas.getContext("2d");
@@ -140,13 +133,11 @@ export function PdfPage({
        
         if (isCancelled) return;
         
-        // Extract Text Layer
         const extractedTextContent = await pageProxy.getTextContent();
         if (isCancelled) return;
 
         setTextContent(extractedTextContent);
         setIsRendering(false);
-        setHasBeenRendered(true);
         lastRendered.current = { scale, rotation };
 
       } catch (error: any) {
@@ -168,7 +159,7 @@ export function PdfPage({
         renderTaskRef.current = null;
       }
     };
-  }, [inView, pdfDoc, pageNumber, scale, rotation, hasBeenRendered]);
+  }, [inView, pdfDoc, pageNumber, scale, rotation]);
 
   const isRotated = pageInfo.rotation % 180 !== 0;
   
@@ -192,7 +183,6 @@ export function PdfPage({
 
   const handleMouseDown = (e: React.MouseEvent) => {
       const target = e.target as HTMLElement;
-      // Prevent triggering drawing if clicking on an existing object control handle
       if (target.dataset.resize || target.dataset.draggableShape || target.dataset.draggableImage || target.dataset.draggableTextbox) return;
 
       if (!isDrawingMode) return;
@@ -234,28 +224,23 @@ export function PdfPage({
           }}
           className="page-canvas-container"
         >
-          {/* Layer 1: Canvas for PDF rendering */}
           <canvas 
             ref={canvasRef} 
             className="absolute top-0 left-0 z-0" 
             style={{ width: '100%', height: '100%', pointerEvents: 'none' }} 
           />
           
-          {/* Layer 2: Text Layer for selection */}
           <TextLayer 
             pdfjs={pdfjs}
             textContent={textContent} 
-            scale={scale} 
             isInteractive={!isDrawingMode && !isManipulatingObject}
             viewport={viewport}
           />
           
-          {/* Layer 3: Annotations (Shapes, Images, TextBoxes) */}
            <div className="absolute top-0 left-0 w-full h-full z-20 pointer-events-none">
                 {children}
            </div>
 
-           {/* Layer 4: Drawing Pane - listens for mouse events to create new annotations */}
             <div 
                 className="absolute top-0 left-0 w-full h-full z-30 drawing-pane"
                 style={{pointerEvents: isDrawingMode ? 'auto' : 'none'}}
@@ -265,8 +250,7 @@ export function PdfPage({
             />
         </div>
 
-      {/* Loading Indicator */}
-      {(isRendering || !hasBeenRendered) && (
+      {isRendering && (
           <div className="absolute inset-0 bg-white/50 flex items-center justify-center z-40">
             <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
           </div>
