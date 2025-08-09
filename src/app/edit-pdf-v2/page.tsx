@@ -363,12 +363,10 @@ export default function EditPdfPage() {
 
   const handleRotatePage = (pageIndex: number) => {
     if(!pdfDoc) return;
-    dispatch({ 
-        type: 'SET_PAGE_INFOS', 
-        payload: pageInfos.map((p, i) => 
-            i === pageIndex ? { ...p, rotation: (p.rotation + 90) % 360 } : p
-        )
-    });
+    const newPageInfos = pageInfos.map((p, i) => 
+        i === pageIndex ? { ...p, rotation: (p.rotation + 90) % 360 } : p
+    );
+    dispatch({ type: 'SET_PAGE_INFOS', payload: newPageInfos });
   }
 
   const handleRotateActivePage = () => {
@@ -386,7 +384,7 @@ export default function EditPdfPage() {
   };
 
   const scrollToPage = (index: number) => {
-     const pageElement = document.querySelector(`[data-index="${index}"]`);
+     const pageElement = document.querySelector(`[data-page-number="${index + 1}"]`);
     if (pageElement && mainContainerRef.current) {
         mainContainerRef.current.scrollTo({
             top: (pageElement as HTMLElement).offsetTop - mainContainerRef.current.offsetTop - 20,
@@ -437,7 +435,7 @@ export default function EditPdfPage() {
   const handlePageMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!isDrawing) return;
     
-    const pageContainer = (e.target as HTMLElement).closest('[data-index]')?.querySelector('.page');
+    const pageContainer = (e.target as HTMLElement).closest('[data-page-number]')?.querySelector('.page');
     if (!pageContainer) return;
 
     const rect = pageContainer.getBoundingClientRect();
@@ -481,7 +479,7 @@ export default function EditPdfPage() {
                 setVisiblePages(prev => {
                     const next = { ...prev };
                     for (const e of entries) {
-                        const idx = Number((e.target as HTMLElement).dataset.index);
+                        const idx = Number((e.target as HTMLElement).dataset.pageNumber) - 1;
                         if (!Number.isNaN(idx)) next[idx] = e.isIntersecting;
                     }
                     return next;
@@ -489,7 +487,7 @@ export default function EditPdfPage() {
             },
             { root, rootMargin: "200% 0px", threshold: 0 }
         );
-        const nodes = root.querySelectorAll<HTMLElement>("[data-index]");
+        const nodes = root.querySelectorAll<HTMLElement>("[data-page-number]");
         nodes.forEach(n => obs.observe(n));
         return () => obs.disconnect();
     }, [pageInfos.length, pageProxies]);
@@ -554,7 +552,7 @@ export default function EditPdfPage() {
                             >
                             {pageInfos.map((pageInfo, index) => {
                                 return (
-                                <div key={pageInfo.pageNumber} data-index={index} className="my-4" onMouseDown={(e) => handlePageMouseDown(e, index)}
+                                <div key={pageInfo.pageNumber} data-page-number={pageInfo.pageNumber} className="my-4" onMouseDown={(e) => handlePageMouseDown(e, index)}
                                 >
                                     <PdfPageView
                                         page={pageProxies.get(index) ?? null}
