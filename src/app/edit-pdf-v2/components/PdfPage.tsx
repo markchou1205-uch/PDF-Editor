@@ -20,7 +20,7 @@ interface PdfPageProps {
   onPageMouseUp: (pageIndex: number) => void;
 }
 
-function TextLayer({ pdfjs, textContent, scale, isInteractive, viewport }: {pdfjs: PDFJSStatic, textContent: TextContent | null, isInteractive: boolean, viewport: any}) {
+function TextLayer({ pdfjs, textContent, isInteractive, viewport }: {pdfjs: PDFJSStatic, textContent: TextContent | null, isInteractive: boolean, viewport: any}) {
     if (!textContent || !viewport) return null;
 
     const textLayerRef = React.useRef<HTMLDivElement>(null);
@@ -43,7 +43,8 @@ function TextLayer({ pdfjs, textContent, scale, isInteractive, viewport }: {pdfj
             textDiv.style.fontFamily = style.fontFamily;
             textDiv.style.transform = `matrix(${tx.join(',')})`;
             textDiv.style.fontSize = `${Math.sqrt(tx[2] * tx[2] + tx[3] * tx[3])}px`;
-            textDiv.style.color = pdfjs.Util.makeCssRgb(item.color || [0,0,0]);
+            const color = item.color || [0,0,0];
+            textDiv.style.color = `rgb(${color[0]}, ${color[1]}, ${color[2]})`;
             textDiv.style.left = `${tx[4]}px`;
             textDiv.style.top = `${tx[5]}px`;
             textDiv.style.position = 'absolute';
@@ -97,57 +98,53 @@ export function PdfPage({
   const pageNumber = pageInfo.pageNumber;
   const rotation = pageInfo.rotation;
   
-  const lastRendered = React.useRef({scale, rotation});
-
   React.useEffect(() => {
     let isCancelled = false;
     let pageProxy: PDFPageProxy | null = null;
-
-    if (!inView) return;
     
-    const renderPage = async () => {
-      setIsRendering(true);
-      setTextContent(null);
-      try {
-        pageProxy = await pdfDoc.getPage(pageNumber);
-        if (isCancelled) return;
-
-        const renderScale = 2 * (window.devicePixelRatio || 1);
-        const pageViewport = pageProxy.getViewport({ scale: renderScale, rotation: 0 });
-        setViewport(pageViewport);
-        
-        const canvas = canvasRef.current;
-        if (canvas) {
-            const ctx = canvas.getContext("2d");
-            if (ctx) {
-                canvas.height = pageViewport.height;
-                canvas.width = pageViewport.width;
-                const renderContext = { canvasContext: ctx, viewport: pageViewport };
-                if (renderTaskRef.current) renderTaskRef.current.cancel();
-                
-                const renderTask = pageProxy.render(renderContext);
-                renderTaskRef.current = renderTask;
-                await renderTask.promise;
-            }
-        }
-       
-        if (isCancelled) return;
-        
-        const extractedTextContent = await pageProxy.getTextContent();
-        if (isCancelled) return;
-
-        setTextContent(extractedTextContent);
-        setIsRendering(false);
-        lastRendered.current = { scale, rotation };
-
-      } catch (error: any) {
-        if (error.name !== 'RenderingCancelledException') {
-            console.error(`Failed to render page ${pageNumber}`, error);
-        }
-      } 
-    };
-
-    renderPage();
+    if (inView) {
+      const renderPage = async () => {
+        setIsRendering(true);
+        setTextContent(null);
+        try {
+          pageProxy = await pdfDoc.getPage(pageNumber);
+          if (isCancelled) return;
+  
+          const renderScale = 2 * (window.devicePixelRatio || 1);
+          const pageViewport = pageProxy.getViewport({ scale: renderScale, rotation: 0 });
+          setViewport(pageViewport);
+          
+          const canvas = canvasRef.current;
+          if (canvas) {
+              const ctx = canvas.getContext("2d");
+              if (ctx) {
+                  canvas.height = pageViewport.height;
+                  canvas.width = pageViewport.width;
+                  const renderContext = { canvasContext: ctx, viewport: pageViewport };
+                  if (renderTaskRef.current) renderTaskRef.current.cancel();
+                  
+                  const renderTask = pageProxy.render(renderContext);
+                  renderTaskRef.current = renderTask;
+                  await renderTask.promise;
+              }
+          }
+         
+          if (isCancelled) return;
+          
+          const extractedTextContent = await pageProxy.getTextContent();
+          if (isCancelled) return;
+  
+          setTextContent(extractedTextContent);
+          setIsRendering(false);
+  
+        } catch (error: any) {
+          if (error.name !== 'RenderingCancelledException') {
+              console.error(`Failed to render page ${pageNumber}`, error);
+          }
+        } 
+      };
+      renderPage();
+    }
 
     return () => {
       isCancelled = true;
