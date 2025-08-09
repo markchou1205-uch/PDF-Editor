@@ -147,7 +147,7 @@ useEffect(() => {
             let textContentPromise = textContentCache.get(page);
             if (!textContentPromise) {
                 textContentPromise = page.getTextContent({
-                    includeMarkedContent: true, // Use true for better styling info
+                    includeMarkedContent: true,
                 }) as Promise<TextContentWithStyles>;
                 textContentCache.set(page, textContentPromise);
             }
@@ -333,5 +333,3 @@ function dumpFirstTextNode(textLayerEl: HTMLElement) {
     }
     console.groupEnd();
 }
-
-    
