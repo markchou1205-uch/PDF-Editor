@@ -146,8 +146,7 @@ useEffect(() => {
             let textContentPromise = textContentCache.get(page);
             if (!textContentPromise) {
                 textContentPromise = page.getTextContent({
-                    includeMarkedContent: false,
-                    disableCombineTextItems: options.disableCombineTextItems,
+                    includeMarkedContent: true, // Use true for better styling info
                 }) as Promise<TextContentWithStyles>;
                 textContentCache.set(page, textContentPromise);
             }
