@@ -2,7 +2,7 @@
 "use client";
 
 import * as React from "react";
-import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
+import type { PDFDocumentProxy } from "pdfjs-dist";
 import * as pdfjs from "pdfjs-dist";
 
 import { useToast } from "@/hooks/use-toast";
@@ -570,88 +570,101 @@ export default function EditPdfPage() {
                 />
                 
                 <div className="flex-1 relative">
-                    <div 
-                        ref={mainContainerRef} 
-                        className="absolute inset-0 overflow-auto bg-secondary p-4 md:p-8"
-                    >
+                    {viewMode === 'editor' && (
                         <div 
-                            className="flex flex-col items-center"
-                            style={{cursor: getCursor()}}
+                            ref={mainContainerRef} 
+                            className="absolute inset-0 overflow-auto bg-secondary p-4 md:p-8"
+                            style={{ overscrollBehavior: 'contain' }}
                         >
-                        {pageInfos.map((pageInfo, index) => (
-                            <PageContainer
-                                key={`${pageInfo.pageNumber}-${pageInfo.rotation}`}
-                                pdfDoc={pdfDoc}
-                                pageInfo={pageInfo}
-                                scale={scale}
-                                isTextSelectable={isTextSelectable}
-                                textContent={textContentCache.get(index)}
-                                onTextContentLoad={(content) => handleSetTextContent(index, content)}
-                                onMouseDown={(e) => handlePageMouseDown(e, index)}
-                                onMouseMove={handlePageMouseMove}
+                            <div 
+                                className="flex flex-col items-center"
+                                style={{cursor: getCursor()}}
                             >
-                                <div className="absolute top-0 left-0 w-full h-full pointer-events-none z-30">
-                                    {drawingShape && drawingShape.pageIndex === index && (
-                                    <DraggableShape shape={drawingShape} scale={scale} onUpdate={()=>{}} onSelect={()=>{}} onDelete={()=>{}} isActive={false} />
-                                    )}
-                                    {images.filter(img => img.pageIndex === index).map(img => (
-                                        <DraggableImage
-                                        key={img.id}
-                                        image={img}
-                                        scale={scale}
-                                        onUpdate={(id, props) => dispatch({ type: 'UPDATE_IMAGE', payload: { id, props } })}
-                                        onSelect={() => {
-                                            dispatch({ type: 'SET_ACTIVE_IMAGE', payload: img.id });
-                                            handleObjectManipulationStart();
-                                        }}
-                                        onDelete={(id) => dispatch({ type: 'DELETE_IMAGE', payload: id })}
-                                        isActive={img.id === activeImageId}
-                                        />
-                                    ))}
-                                    {shapes.filter(s => s.pageIndex === index).map(s => (
-                                        <DraggableShape
-                                        key={s.id}
-                                        shape={s}
-                                        scale={scale}
-                                        onUpdate={(id, props) => dispatch({ type: 'UPDATE_SHAPE', payload: { id, props } })}
-                                        onSelect={() => {
-                                            dispatch({ type: 'SET_ACTIVE_SHAPE', payload: s.id });
-                                            handleObjectManipulationStart();
-                                        }}
-                                        onDelete={(id) => dispatch({ type: 'DELETE_SHAPE', payload: id })}
-                                        isActive={s.id === activeShapeId}
-                                        />
-                                    ))}
-                                    {textBoxes.filter(tb => tb.pageIndex === index).map(tb => (
-                                        <DraggableTextBox
-                                            key={tb.id}
-                                            textBox={tb}
+                            {pageInfos.map((pageInfo, index) => (
+                                <PageContainer
+                                    key={pageInfo.pageNumber}
+                                    pdfDoc={pdfDoc}
+                                    pageInfo={pageInfo}
+                                    scale={scale}
+                                    isTextSelectable={isTextSelectable}
+                                    textContent={textContentCache.get(index)}
+                                    onTextContentLoad={(content) => handleSetTextContent(index, content)}
+                                    onMouseDown={(e) => handlePageMouseDown(e, index)}
+                                    onMouseMove={handlePageMouseMove}
+                                >
+                                    <div className="absolute top-0 left-0 w-full h-full pointer-events-none z-30">
+                                        {drawingShape && drawingShape.pageIndex === index && (
+                                        <DraggableShape shape={drawingShape} scale={scale} onUpdate={()=>{}} onSelect={()=>{}} onDelete={()=>{}} isActive={false} />
+                                        )}
+                                        {images.filter(img => img.pageIndex === index).map(img => (
+                                            <DraggableImage
+                                            key={img.id}
+                                            image={img}
                                             scale={scale}
-                                            onUpdate={(id, props) => dispatch({ type: 'UPDATE_TEXTBOX', payload: { id, props }})}
+                                            onUpdate={(id, props) => dispatch({ type: 'UPDATE_IMAGE', payload: { id, props } })}
                                             onSelect={() => {
-                                                dispatch({ type: 'SET_ACTIVE_TEXTBOX', payload: tb.id });
+                                                dispatch({ type: 'SET_ACTIVE_IMAGE', payload: img.id });
                                                 handleObjectManipulationStart();
                                             }}
-                                            onDelete={(id) => dispatch({ type: 'DELETE_TEXTBOX', payload: id })}
-                                            isActive={tb.id === activeTextBoxId}
-                                            editorRef={tb.id === activeTextBoxId ? editorRef : undefined}
-                                        />
-                                    ))}
+                                            onDelete={(id) => dispatch({ type: 'DELETE_IMAGE', payload: id })}
+                                            isActive={img.id === activeImageId}
+                                            />
+                                        ))}
+                                        {shapes.filter(s => s.pageIndex === index).map(s => (
+                                            <DraggableShape
+                                            key={s.id}
+                                            shape={s}
+                                            scale={scale}
+                                            onUpdate={(id, props) => dispatch({ type: 'UPDATE_SHAPE', payload: { id, props } })}
+                                            onSelect={() => {
+                                                dispatch({ type: 'SET_ACTIVE_SHAPE', payload: s.id });
+                                                handleObjectManipulationStart();
+                                            }}
+                                            onDelete={(id) => dispatch({ type: 'DELETE_SHAPE', payload: id })}
+                                            isActive={s.id === activeShapeId}
+                                            />
+                                        ))}
+                                        {textBoxes.filter(tb => tb.pageIndex === index).map(tb => (
+                                            <DraggableTextBox
+                                                key={tb.id}
+                                                textBox={tb}
+                                                scale={scale}
+                                                onUpdate={(id, props) => dispatch({ type: 'UPDATE_TEXTBOX', payload: { id, props }})}
+                                                onSelect={() => {
+                                                    dispatch({ type: 'SET_ACTIVE_TEXTBOX', payload: tb.id });
+                                                    handleObjectManipulationStart();
+                                                }}
+                                                onDelete={(id) => dispatch({ type: 'DELETE_TEXTBOX', payload: id })}
+                                                isActive={tb.id === activeTextBoxId}
+                                                editorRef={tb.id === activeTextBoxId ? editorRef : undefined}
+                                            />
+                                        ))}
+                                    </div>
+                                </PageContainer>
+                            ))}
                             </div>
-                            </PageContainer>
-                        ))}
                         </div>
-                    </div>
-                     {activeTextBox && (
+                    )}
+
+                    {viewMode === 'thumbnail' && (
+                        <ThumbnailGrid
+                            pdfDoc={pdfDoc}
+                            pageInfos={pageInfos}
+                            onThumbnailClick={handleThumbnailClick}
+                            onPageInfoChange={handlePageInfoChange}
+                            onRotatePage={handleRotatePage}
+                            selectedPages={selectedPages}
+                            onTogglePageSelection={(index) => dispatch({ type: 'TOGGLE_PAGE_SELECTION', payload: index })}
+                        />
+                    )}
+
+                    {activeTextBox && (
                         <FloatingToolbar
                             textBox={activeTextBox}
-                            onStyleChange={(newStyles) => {
-                                if (!activeTextBoxId) return;
-                                setTimeout(() => {
-                                    if(editorRef.current) {
-                                    dispatch({ type: 'UPDATE_TEXTBOX', payload: { id: activeTextBoxId, props: { content: editorRef.current.innerHTML } } });
-                                    }
-                                }, 0);
+                            onStyleChange={() => {
+                                if (!activeTextBoxId || !editorRef.current) return;
+                                const newContent = editorRef.current.innerHTML;
+                                dispatch({ type: 'UPDATE_TEXTBOX', payload: { id: activeTextBoxId, props: { content: newContent } } });
                             }}
                             editorRef={editorRef}
                         />
@@ -670,17 +683,6 @@ export default function EditPdfPage() {
                     )}
                 </div>
 
-                {viewMode === 'thumbnail' && (
-                    <ThumbnailGrid
-                        pdfDoc={pdfDoc}
-                        pageInfos={pageInfos}
-                        onThumbnailClick={handleThumbnailClick}
-                        onPageInfoChange={handlePageInfoChange}
-                        onRotatePage={handleRotatePage}
-                        selectedPages={selectedPages}
-                        onTogglePageSelection={(index) => dispatch({ type: 'TOGGLE_PAGE_SELECTION', payload: index })}
-                    />
-                )}
                  <PaginationControls
                     currentPage={activePageIndex + 1}
                     totalPages={pageInfos.length}
@@ -742,11 +744,22 @@ const PageContainer = React.memo(function PageContainer({
         rootMargin: "500px 0px"
     });
 
+    const isRotated = pageInfo.rotation % 180 !== 0;
+    const cssWidth = (isRotated ? pageInfo.height : pageInfo.width) / (2 * (window.devicePixelRatio || 1)) * scale;
+    const cssHeight = (isRotated ? pageInfo.width : pageInfo.height) / (2 * (window.devicePixelRatio || 1)) * scale;
+
     return (
         <div
             ref={inViewRef}
             id={`page-container-${pageInfo.pageNumber}`}
-            className="mb-4 relative"
+            className="mb-4 relative bg-white shadow-lg"
+            style={{ 
+                width: cssWidth, 
+                height: cssHeight,
+                overflow: 'hidden',
+                contain: 'layout paint size',
+                overflowAnchor: 'none',
+            }}
             onMouseDown={onMouseDown}
             onMouseMove={onMouseMove}
         >
@@ -762,18 +775,8 @@ const PageContainer = React.memo(function PageContainer({
                     {children}
                 </PdfPage>
             ) : (
-                <div
-                    style={{
-                        width: (pageInfo.rotation % 180 !== 0 ? pageInfo.height : pageInfo.width) / (2 * (window.devicePixelRatio || 1)) * scale,
-                        height: (pageInfo.rotation % 180 !== 0 ? pageInfo.width : pageInfo.height) / (2 * (window.devicePixelRatio || 1)) * scale,
-                    }}
-                    className="bg-white shadow-lg flex items-center justify-center"
-                >
-                    <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-                </div>
+                <div style={{ width: cssWidth, height: cssHeight }} />
             )}
         </div>
     );
 });
-
-    

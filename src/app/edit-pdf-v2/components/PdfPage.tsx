@@ -6,6 +6,8 @@ import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy, type TextCon
 import * as pdfjs from "pdfjs-dist";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { PageInfo } from "../types";
+
 
 interface TextLayerProps {
     textContent: TextContent;
@@ -18,17 +20,17 @@ function TextLayer({ textContent, scale, isTextSelectable }: TextLayerProps) {
 
     React.useEffect(() => {
         const textLayerDiv = textLayerRef.current;
+        const viewport = textContent.viewport;
         if (!textLayerDiv || !textContent) return;
 
-        // Clear previous content
         textLayerDiv.innerHTML = '';
         textLayerDiv.style.setProperty('--scale-factor', String(scale));
 
         pdfjs.renderTextLayer({
             textContentSource: textContent,
             container: textLayerDiv,
-            viewport: textContent.viewport,
-        }).promise;
+            viewport: viewport,
+        });
     }, [textContent, scale]);
 
     return (
@@ -59,10 +61,8 @@ export function PdfPage({
     children
 }: PdfPageProps) {
     const canvasRef = React.useRef<HTMLCanvasElement>(null);
-    const pageContainerRef = React.useRef<HTMLDivElement>(null);
     const [isCanvasRendered, setIsCanvasRendered] = React.useState(false);
-    const [isRendering, setIsRendering] = React.useState(false);
-
+   
     const { pageNumber, rotation } = pageInfo;
 
     React.useEffect(() => {
@@ -73,8 +73,6 @@ export function PdfPage({
         const renderPage = async () => {
             if (!pdfDoc) return;
             
-            setIsRendering(true);
-
             try {
                 pageProxy = await pdfDoc.getPage(pageNumber);
                 if (isCancelled) return;
@@ -82,13 +80,6 @@ export function PdfPage({
                 const dpr = window.devicePixelRatio || 1;
                 const viewport = pageProxy.getViewport({ scale, rotation });
 
-                // Set container dimensions
-                const pageContainer = pageContainerRef.current;
-                if (pageContainer) {
-                    pageContainer.style.width = `${viewport.width}px`;
-                    pageContainer.style.height = `${viewport.height}px`;
-                }
-                
                 // Canvas Rendering
                 const canvas = canvasRef.current;
                 if (canvas) {
@@ -96,8 +87,8 @@ export function PdfPage({
                     if (ctx) {
                         canvas.width = viewport.width * dpr;
                         canvas.height = viewport.height * dpr;
-                        canvas.style.width = `${viewport.width}px`;
-                        canvas.style.height = `${viewport.height}px`;
+                        canvas.style.width = `100%`;
+                        canvas.style.height = `100%`;
                         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
                         renderTask = pageProxy.render({ canvasContext: ctx, viewport });
@@ -121,9 +112,6 @@ export function PdfPage({
                     console.error(`Failed to render page ${pageNumber}`, error);
                 }
             } finally {
-                if (!isCancelled) {
-                    setIsRendering(false);
-                }
                 pageProxy?.cleanup();
             }
         };
@@ -137,22 +125,20 @@ export function PdfPage({
     }, [pdfDoc, pageNumber, scale, rotation, textContent, onTextContentLoad]);
 
     return (
-        <div ref={pageContainerRef} className="relative bg-white shadow-lg">
-            <canvas ref={canvasRef} className="absolute top-0 left-0 z-10" />
+        <>
+            <canvas ref={canvasRef} className="absolute top-0 left-0 w-full h-full z-10" />
             {textContent && <TextLayer textContent={textContent} scale={scale} isTextSelectable={isTextSelectable} />}
             <div
-                className="absolute top-0 left-0 w-full h-full z-30"
+                className="absolute top-0 left-0 w-full h-full"
                 style={{ pointerEvents: isTextSelectable ? 'none' : 'auto' }}
             >
                 {children}
             </div>
-            {isRendering && !isCanvasRendered && (
+            {!isCanvasRendered && (
                 <div className="absolute inset-0 bg-white/50 flex items-center justify-center z-50">
                     <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
                 </div>
             )}
-        </div>
+        </>
     );
 }
-
-    
