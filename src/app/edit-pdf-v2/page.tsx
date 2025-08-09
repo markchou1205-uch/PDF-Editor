@@ -4,6 +4,7 @@
 import * as React from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import * as pdfjs from "pdfjs-dist";
+import { Util } from 'pdfjs-dist/legacy/build/pdf';
 
 import { useToast } from "@/hooks/use-toast";
 import { Toaster } from "@/components/ui/toaster";
@@ -562,7 +563,7 @@ export default function EditPdfPage() {
                     <div className="flex flex-col items-center">
                       {pageInfos.map((pageInfo, index) => (
                         <div
-                          key={`${pageInfo.pageNumber}-${pageInfo.rotation}`}
+                          key={pageInfo.pageNumber}
                           className="mb-4 relative"
                           id={`page-container-${index + 1}`}
                         >
@@ -664,4 +665,3 @@ export default function EditPdfPage() {
     </div>
   );
 }
-
