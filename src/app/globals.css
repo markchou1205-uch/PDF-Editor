@@ -64,7 +64,7 @@ body {
 
 @layer base {
   body {
-    @apply bg-background text-foreground border-border;
+    @apply bg-background text-foreground;
   }
 }
 
@@ -83,6 +83,7 @@ body {
 }
 .textLayer { 
   z-index: 20;
+  user-select: text;
 }
 .annotationLayer {
     z-index: 30;
@@ -93,7 +94,6 @@ body {
 }
 
 .textLayer > span, .textLayer > div {
-  color: transparent;
   position: absolute !important;
   white-space: pre !important;
   transform-origin: 0% 0% !important;
