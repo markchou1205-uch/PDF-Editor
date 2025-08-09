@@ -93,19 +93,12 @@ body {
 .textLayer { 
   position:absolute; 
   inset:0; 
-  transform-origin:0 0; 
   user-select:text; 
-  color:red !important; 
-  opacity: 1 !important;
+  opacity: 1;
   z-index: 20;
-  --baseline-fix:0px; 
-}
-.textLayer[data-baseline-fix="true"] { 
-  transform: translateY(var(--baseline-fix)); 
 }
 .textLayer > span, .textLayer > div {
   position:absolute !important; 
   white-space:pre !important; 
   transform-origin:0 0 !important;
 }
-
