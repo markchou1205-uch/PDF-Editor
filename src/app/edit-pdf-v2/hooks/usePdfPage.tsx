@@ -13,6 +13,7 @@ export type UsePdfPageOpts = {
   rotation?: number;
   scale?: number;
   debug?: boolean;
+  disableCombineTextItems?: boolean;
 };
 
 // 渲染完成後加一道（防被覆蓋）：
@@ -60,6 +61,8 @@ export function usePdfPage(
     if (!enabled || !page || !viewport || !canvasEl) return;
     const ver = ++verRef.current;
 
+    (window as any).__vp_canvas = viewport;
+
     const ctx = canvasEl.getContext('2d')!;
     canvasEl.width = Math.floor(viewport.width * dpr);
     canvasEl.height = Math.floor(viewport.height * dpr);
@@ -87,6 +90,12 @@ useEffect(() => {
     const ver = ++verRef.current;
     let cancelled = false;
 
+    (window as any).__vp_text = viewport;
+    console.log('viewport', viewport && { w: viewport.width, h: viewport.height, rot: viewport.rotation });
+    console.log('sameRef', (window as any).__vp_canvas === viewport && (window as any).__vp_text === viewport);
+    console.log('attached', document.body.contains(textLayerEl));
+
+
     const host = textLayerEl.parentElement as HTMLElement | null;
     if (host) {
         host.style.width  = `${viewport.width}px`;
@@ -97,32 +106,52 @@ useEffect(() => {
     (async () => {
         try {
             if (cancelled) return;
-
-            let textContentPromise = textContentCache.get(page);
-            if (!textContentPromise) {
-                textContentPromise = page.getTextContent({
-                    disableCombineTextItems: true
-                }) as Promise<TextContentWithStyles>;
-                textContentCache.set(page, textContentPromise);
-            }
             
-            const textContent = await textContentPromise;
+            const mo = new MutationObserver((muts) => {
+              muts.forEach(m => {
+                if (m.type === 'childList') {
+                  console.warn('[TL MUTATION]', { added: m.addedNodes.length, removed: m.removedNodes.length });
+                }
+              });
+            });
+            mo.observe(textLayerEl, { childList: true, subtree: false });
+            
+            const useStream = typeof page.streamTextContent === 'function';
 
-            if (cancelled || verRef.current !== ver || !textContent) return;
+            const source = useStream
+              ? { textContentSource: { stream: page.streamTextContent({
+                    includeMarkedContent: false,
+                    disableCombineTextItems: options.disableCombineTextItems
+                  }) } }
+              : { textContent: await page.getTextContent({
+                    includeMarkedContent: false,
+                    disableCombineTextItems: options.disableCombineTextItems
+                  }) };
+
+            if (cancelled) return;
 
             textLayerEl.innerHTML = '';
             
             const task = (window as any).pdfjsLib.renderTextLayer({
-                textContentSource: textContent,
                 container: textLayerEl,
                 viewport,
+                ...source,
             });
             
-            if(task.promise) {
-              await task.promise;
-              if (cancelled || verRef.current !== ver) return;
-              hardenTextLayerTransform(textLayerEl);
+            await task.promise;
+
+            setTimeout(() => {
+              console.log('[TL RESULT] children =', textLayerEl.children.length);
+              mo.disconnect();
+            }, 0);
+            
+            if (cancelled || verRef.current !== ver) return;
+            hardenTextLayerTransform(textLayerEl);
+            console.log('[POST] childCount=', textLayerEl.children.length);
+            if (textLayerEl.children.length === 0) {
+              console.error('[POST] renderTextLayer 完成但沒有節點 ➜ 請執行第 2、3 步偵錯');
             }
+
 
             if (cancelled || verRef.current !== ver) return;
 
@@ -172,3 +201,5 @@ export function PdfPageView(props: {
     </div>
   );
 }
+
+    
