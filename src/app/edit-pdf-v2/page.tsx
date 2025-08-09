@@ -49,6 +49,7 @@ type EditorState = {
   images: ImageObject[];
   activeImageId: string | null;
   pendingImage: { src: string; width: number; height: number; } | null;
+  isManipulatingObject: boolean;
 };
 
 type EditorAction =
@@ -62,7 +63,7 @@ type EditorAction =
   | { type: 'SET_PAGE_INFO'; payload: { index: number; info: PageInfo } }
   | { type: 'SET_EDITOR_MODE'; payload: { mode: EditorMode; shapeType?: Shape['type'] } }
   | { type: 'START_DRAWING_SHAPE'; payload: { pageIndex: number; x: number; y: number } }
-  | { type: 'UPDATE_DRAWING_SHAPE'; payload: { pageIndex: number; x: number; y: number } }
+  | { type: 'UPDATE_DRAWING_SHAPE'; payload: { x: number; y: number } }
   | { type: 'FINISH_DRAWING_SHAPE' }
   | { type: 'ADD_TEXTBOX'; payload: { pageIndex: number; x: number; y: number } }
   | { type: 'UPDATE_TEXTBOX'; payload: { id: string; props: Partial<TextBox> } }
@@ -77,7 +78,8 @@ type EditorAction =
   | { type: 'DELETE_IMAGE'; payload: string }
   | { type: 'SET_ACTIVE_IMAGE'; payload: string | null }
   | { type: 'DESELECT_ALL' }
-  | { type: 'TOGGLE_PAGE_SELECTION'; payload: number };
+  | { type: 'TOGGLE_PAGE_SELECTION'; payload: number }
+  | { type: 'SET_MANIPULATING'; payload: boolean };
 
 
 const initialState: EditorState = {
@@ -98,6 +100,7 @@ const initialState: EditorState = {
   images: [],
   activeImageId: null,
   pendingImage: null,
+  isManipulatingObject: false,
 };
 
 function editorReducer(state: EditorState, action: EditorAction): EditorState {
@@ -134,6 +137,8 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         newPageInfos[index] = info;
         return { ...state, pageInfos: newPageInfos };
     }
+    case 'SET_MANIPULATING':
+        return { ...state, isManipulatingObject: action.payload };
     case 'SET_EDITOR_MODE': {
       const { mode, shapeType } = action.payload;
       return {
@@ -180,7 +185,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         return { ...state, textBoxes: state.textBoxes.filter(tb => tb.id !== action.payload), activeTextBoxId: null };
     }
     case 'SET_ACTIVE_TEXTBOX': {
-        return { ...state, activeTextBoxId: action.payload, activeShapeId: null, activeImageId: null, editorMode: 'select' };
+        return { ...state, activeTextBoxId: action.payload, activeShapeId: null, activeImageId: null, editorMode: 'select', isManipulatingObject: true };
     }
      case 'UPDATE_SHAPE': {
         return { ...state, shapes: state.shapes.map(s => s.id === action.payload.id ? {...s, ...action.payload.props} : s) };
@@ -189,7 +194,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         return { ...state, shapes: state.shapes.filter(s => s.id !== action.payload), activeShapeId: null };
     }
     case 'SET_ACTIVE_SHAPE': {
-        return { ...state, activeShapeId: action.payload, activeTextBoxId: null, activeImageId: null, editorMode: 'select' };
+        return { ...state, activeShapeId: action.payload, activeTextBoxId: null, activeImageId: null, editorMode: 'select', isManipulatingObject: true };
     }
     case 'SET_PENDING_IMAGE': {
         return { ...state, pendingImage: action.payload };
@@ -223,16 +228,17 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         return { ...state, images: state.images.filter(img => img.id !== action.payload), activeImageId: null };
     }
     case 'SET_ACTIVE_IMAGE': {
-        return { ...state, activeImageId: action.payload, activeShapeId: null, activeTextBoxId: null, editorMode: 'select' };
+        return { ...state, activeImageId: action.payload, activeShapeId: null, activeTextBoxId: null, editorMode: 'select', isManipulatingObject: true };
     }
      case 'DESELECT_ALL': {
-        return { ...state, activeTextBoxId: null, activeShapeId: null, activeImageId: null };
+        return { ...state, activeTextBoxId: null, activeShapeId: null, activeImageId: null, isManipulatingObject: false };
     }
      case 'START_DRAWING_SHAPE': {
       if (!state.drawingShape) return state;
       const { pageIndex, x, y } = action.payload;
       return {
         ...state,
+        isManipulatingObject: true,
         drawingShape: {
           ...state.drawingShape,
           pageIndex,
@@ -245,35 +251,38 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
       };
     }
     case 'UPDATE_DRAWING_SHAPE': {
-      if (!state.drawingShape || state.drawingShape.points.length === 0) return state;
-      const { x, y } = action.payload;
+        if (!state.drawingShape || state.drawingShape.points.length === 0) return state;
+        const { x, y } = action.payload;
+        
+        const newShape = { ...state.drawingShape };
       
-      const newShape = { ...state.drawingShape };
-      if (newShape.type === 'freehand') {
-        const newPoints = [...newShape.points, { x, y }];
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        newPoints.forEach(p => {
-          minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
-          maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y);
-        });
-        return { ...state, drawingShape: { ...newShape, points: newPoints, x: minX, y: minY, width: maxX - minX, height: maxY - minY }};
+        if (newShape.type === 'freehand') {
+          const newPoints = [...newShape.points, { x, y }];
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+          newPoints.forEach(p => {
+            minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
+            maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y);
+          });
+          return { ...state, drawingShape: { ...newShape, points: newPoints, x: minX, y: minY, width: maxX - minX, height: maxY - minY }};
+        }
+  
+        const startPoint = newShape.points[0];
+        const newWidth = Math.abs(x - startPoint.x);
+        const newHeight = Math.abs(y - startPoint.y);
+        const newX = Math.min(x, startPoint.x);
+        const newY = Math.min(y, startPoint.y);
+        let updatedPoints = (newShape.type === 'line' || newShape.type === 'arrow') ? [startPoint, { x, y }] : newShape.points;
+  
+        return { ...state, drawingShape: { ...newShape, x: newX, y: newY, width: newWidth, height: newHeight, points: updatedPoints }};
       }
-
-      const startPoint = newShape.points[0];
-      const newWidth = Math.abs(x - startPoint.x);
-      const newHeight = Math.abs(y - startPoint.y);
-      const newX = Math.min(x, startPoint.x);
-      const newY = Math.min(y, startPoint.y);
-      let updatedPoints = (newShape.type === 'line' || newShape.type === 'arrow') ? [startPoint, { x, y }] : newShape.points;
-
-      return { ...state, drawingShape: { ...newShape, x: newX, y: newY, width: newWidth, height: newHeight, points: updatedPoints }};
-    }
     case 'FINISH_DRAWING_SHAPE': {
-        if (!state.drawingShape || state.drawingShape.points.length === 0 || state.drawingShape.pageIndex === -1) return { ...state, drawingShape: null, editorMode: 'select' };
+        if (!state.drawingShape || state.drawingShape.points.length === 0 || state.drawingShape.pageIndex === -1) {
+            return { ...state, drawingShape: null, editorMode: 'select', isManipulatingObject: false };
+        }
 
         const finalShape = state.drawingShape;
         if (finalShape.width < 5 && finalShape.height < 5 && finalShape.type !== 'freehand') {
-            return { ...state, drawingShape: null, editorMode: 'select' };
+            return { ...state, drawingShape: null, editorMode: 'select', isManipulatingObject: false };
         }
 
         const newShape: Shape = { ...finalShape, id: `shape-${Date.now()}` };
@@ -283,6 +292,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
             activeShapeId: newShape.id,
             drawingShape: null,
             editorMode: 'select',
+            isManipulatingObject: false,
         };
     }
     case 'TOGGLE_PAGE_SELECTION': {
@@ -304,7 +314,7 @@ export default function EditPdfPage() {
   const {
     pdfDoc, pageInfos, activePageIndex, scale, isLoading, fileName, viewMode,
     selectedPages, editorMode, textBoxes, activeTextBoxId, shapes, activeShapeId, drawingShape,
-    images, activeImageId, pendingImage
+    images, activeImageId, pendingImage, isManipulatingObject
   } = state;
 
   const editorRef = React.useRef<HTMLDivElement>(null);
@@ -382,30 +392,62 @@ export default function EditPdfPage() {
   }
 
   const handleCanvasMouseDown = (pageIndex: number, x: number, y: number) => {
+    isDrawingRef.current = true;
     if (editorMode === 'text') {
       dispatch({ type: 'ADD_TEXTBOX', payload: { pageIndex, x, y } });
+      isDrawingRef.current = false;
     } else if (editorMode === 'shape' && drawingShape) {
-      isDrawingRef.current = true;
       dispatch({ type: 'START_DRAWING_SHAPE', payload: { pageIndex, x, y } });
     } else if (editorMode === 'image' && pendingImage) {
       dispatch({ type: 'ADD_IMAGE', payload: { pageIndex, x, y } });
+      isDrawingRef.current = false;
+    } else {
+      isDrawingRef.current = false;
     }
   };
   
-  const handleCanvasMouseMove = (pageIndex: number, x: number, y: number) => {
+  const handleGlobalMouseMove = React.useCallback((e: MouseEvent) => {
     if (!isDrawingRef.current || !drawingShape) return;
     
-    if (state.drawingShape?.pageIndex === -1 || state.drawingShape?.pageIndex === pageIndex) {
-      dispatch({ type: 'UPDATE_DRAWING_SHAPE', payload: { pageIndex, x, y } });
+    // Find which page the mouse is over
+    const pageContainer = (e.target as HTMLElement)?.closest('div[id^="page-"]');
+    if (!pageContainer) return;
+
+    const pageId = pageContainer.id.split('-').pop();
+    if (!pageId) return;
+
+    const pageIndex = parseInt(pageId, 10) - 1;
+
+    // We need to get the coordinates relative to the rotated page container
+    const pageCanvasContainer = pageContainer.querySelector('div[style*="transform-origin"]');
+    if (!pageCanvasContainer) return;
+
+    const rect = pageCanvasContainer.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / scale;
+    const y = (e.clientY - rect.top) / scale;
+
+    if (drawingShape.pageIndex === -1 || drawingShape.pageIndex === pageIndex) {
+      dispatch({ type: 'UPDATE_DRAWING_SHAPE', payload: { x, y } });
     }
-  };
+  }, [drawingShape, scale]);
   
-  const handleCanvasMouseUp = () => {
+  const handleGlobalMouseUp = React.useCallback(() => {
      if(isDrawingRef.current) {
        dispatch({ type: 'FINISH_DRAWING_SHAPE' });
      }
      isDrawingRef.current = false;
-  }
+  }, []);
+
+  React.useEffect(() => {
+    window.addEventListener('mousemove', handleGlobalMouseMove);
+    window.addEventListener('mouseup', handleGlobalMouseUp);
+    
+    return () => {
+        window.removeEventListener('mousemove', handleGlobalMouseMove);
+        window.removeEventListener('mouseup', handleGlobalMouseUp);
+    };
+  }, [handleGlobalMouseMove, handleGlobalMouseUp]);
+
   
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -555,9 +597,10 @@ export default function EditPdfPage() {
                             pageInfo={pageInfo}
                             scale={scale}
                             onCanvasMouseDown={handleCanvasMouseDown}
-                            onCanvasMouseMove={handleCanvasMouseMove}
-                            onCanvasMouseUp={handleCanvasMouseUp}
+                            onCanvasMouseMove={()=>{}}
+                            onCanvasMouseUp={()=>{}}
                             isDrawing={isDrawingRef.current}
+                            isManipulatingObject={isManipulatingObject}
                           >
                            <div className="absolute top-0 left-0 w-full h-full pointer-events-none">
                                 {images.filter(img => img.pageIndex === index).map(img => (
@@ -594,21 +637,10 @@ export default function EditPdfPage() {
                                         editorRef={tb.id === activeTextBoxId ? editorRef : undefined}
                                     />
                                 ))}
-                                {drawingShape && drawingShape.pageIndex === index && (
-                                   <div style={{
-                                     position: 'absolute',
-                                     left: 0,
-                                     top: 0,
-                                     width: '100%',
-                                     height: '100%',
-                                     transform: `scale(1)`,
-                                     transformOrigin: 'top left',
-                                     pointerEvents: 'none'
-                                   }}>
-                                      <DraggableShape shape={{...drawingShape, x: drawingShape.x / scale, y: drawingShape.y / scale, width: drawingShape.width / scale, height: drawingShape.height / scale }} scale={scale} onUpdate={() => {}} onSelect={() => {}} onDelete={() => {}} isActive={false} />
-                                    </div>
-                                )}
                            </div>
+                           {drawingShape && drawingShape.pageIndex === index && (
+                                <DraggableShape shape={drawingShape} scale={scale} onUpdate={()=>{}} onSelect={()=>{}} onDelete={()=>{}} isActive={false} />
+                            )}
                           </PdfPage>
                         </div>
                       ))}
@@ -659,5 +691,3 @@ export default function EditPdfPage() {
     </div>
   );
 }
-
-    

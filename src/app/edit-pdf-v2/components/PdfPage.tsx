@@ -2,7 +2,7 @@
 "use client";
 
 import * as React from "react";
-import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy } from "pdfjs-dist";
+import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy, type TextContent } from "pdfjs-dist";
 import type { PageInfo } from "../types";
 import { Loader2 } from "lucide-react";
 import { useInView } from "react-intersection-observer";
@@ -16,13 +16,53 @@ interface PdfPageProps {
   onCanvasMouseMove: (pageIndex: number, x: number, y: number) => void;
   onCanvasMouseUp: (pageIndex: number) => void;
   isDrawing: boolean;
+  isManipulatingObject: boolean;
 }
 
-export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMouseMove, onCanvasMouseUp, isDrawing, children }: React.PropsWithChildren<PdfPageProps>) {
+function TextLayer({ textContent, scale, isManipulating }: {textContent: TextContent | null, scale: number, isManipulating: boolean}) {
+    if (!textContent) return null;
+
+    return (
+        <div className={cn("absolute top-0 left-0 w-full h-full text-layer", isManipulating && "pointer-events-none")}>
+            {textContent.items.map((item: any, idx) => {
+                 const sx = scale / item.transform[0];
+                 const sy = scale / item.transform[3];
+                 
+                 const style: React.CSSProperties = {
+                    left: `${item.transform[4] * scale}px`,
+                    top: `${item.transform[5] * scale}px`,
+                    transform: `scaleX(${sx}) scaleY(${sy})`,
+                    transformOrigin: 'top left',
+                    fontSize: `${1 * sy}px`,
+                    fontFamily: item.fontName,
+                    position: 'absolute',
+                    whiteSpace: 'pre',
+                    pointerEvents: 'auto',
+                    userSelect: 'text',
+                 };
+                return <span key={idx} style={style}>{item.str}</span>
+            })}
+        </div>
+    )
+}
+
+
+export function PdfPage({ 
+    pdfDoc, 
+    pageInfo, 
+    scale, 
+    onCanvasMouseDown, 
+    onCanvasMouseMove, 
+    onCanvasMouseUp, 
+    isDrawing,
+    isManipulatingObject,
+    children 
+}: React.PropsWithChildren<PdfPageProps>) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const pageContainerRef = React.useRef<HTMLDivElement>(null);
   const [isRendering, setIsRendering] = React.useState(false);
   const [hasBeenRendered, setHasBeenRendered] = React.useState(false);
+  const [textContent, setTextContent] = React.useState<TextContent | null>(null);
   const renderTaskRef = React.useRef<RenderTask | null>(null);
 
   const { ref: inViewRef, inView } = useInView({
@@ -45,43 +85,42 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMo
         pageProxy = await pdfDoc.getPage(pageNumber);
         if (isCancelled) return;
 
+        // Render Canvas
         const canvas = canvasRef.current;
         if (!canvas) return;
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
         
         const renderScale = 2 * (window.devicePixelRatio || 1);
-        const viewport = pageProxy.getViewport({ scale: renderScale, rotation: 0 }); // Always render with 0 rotation
+        const viewport = pageProxy.getViewport({ scale: renderScale, rotation: 0 });
         
         canvas.height = viewport.height;
         canvas.width = viewport.width;
 
-        const renderContext = {
-          canvasContext: ctx,
-          viewport: viewport,
-        };
+        const renderContext = { canvasContext: ctx, viewport: viewport };
         
-        if (renderTaskRef.current) {
-            renderTaskRef.current.cancel();
-        }
+        if (renderTaskRef.current) renderTaskRef.current.cancel();
         
         const renderTask = pageProxy.render(renderContext);
         renderTaskRef.current = renderTask;
-
         await renderTask.promise;
 
-        if (!isCancelled) {
-          setIsRendering(false);
-          setHasBeenRendered(true);
-        }
+        if (isCancelled) return;
+        
+        // Extract Text Layer
+        const textContent = await pageProxy.getTextContent();
+        if (isCancelled) return;
+
+        setTextContent(textContent);
+        setIsRendering(false);
+        setHasBeenRendered(true);
+
       } catch (error: any) {
         if (error.name !== 'RenderingCancelledException') {
             console.error(`Failed to render page ${pageNumber}`, error);
         }
       } finally {
-        if (pageProxy) {
-          pageProxy.cleanup();
-        }
+        if (pageProxy) pageProxy.cleanup();
         if (isCancelled) {
           renderTaskRef.current?.cancel();
           renderTaskRef.current = null;
@@ -102,6 +141,7 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMo
   
   React.useEffect(() => {
     setHasBeenRendered(false);
+    setTextContent(null);
   }, [scale, rotation]);
 
 
@@ -167,13 +207,16 @@ export function PdfPage({ pdfDoc, pageInfo, scale, onCanvasMouseDown, onCanvasMo
         >
           <canvas 
             ref={canvasRef} 
-            className="rounded-sm" 
+            className="rounded-sm absolute top-0 left-0 z-10" 
             style={{ width: '100%', height: '100%', pointerEvents: 'none'}} 
           />
-           {children}
+          <TextLayer textContent={textContent} scale={scale} isManipulating={isManipulatingObject} />
+           <div className="absolute top-0 left-0 w-full h-full z-20 pointer-events-none">
+            {children}
+           </div>
         </div>
       {(isRendering || !hasBeenRendered) && (
-          <div className="absolute inset-0 bg-white/50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-white/50 flex items-center justify-center z-40">
             <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
           </div>
       )}
