@@ -6,15 +6,15 @@ import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy, type PageVie
 import type { PageInfo, TextContent } from "../types";
 import { Loader2 } from "lucide-react";
 import * as pdfjs from "pdfjs-dist";
-import { useInView } from "react-intersection-observer";
 
 interface PdfPageProps {
     pdfDoc: PDFDocumentProxy;
     pageInfo: PageInfo;
     scale: number;
+    inView: boolean;
     isTextSelectable: boolean;
     textContent: TextContent | undefined;
-    onTextContentLoad: (pageIndex: number, content: TextContent) => void;
+    onTextContentLoad: (content: TextContent) => void;
     children: React.ReactNode;
 }
 
@@ -22,6 +22,7 @@ export function PdfPage({
     pdfDoc,
     pageInfo,
     scale,
+    inView,
     isTextSelectable,
     textContent: cachedTextContent,
     onTextContentLoad,
@@ -35,13 +36,7 @@ export function PdfPage({
     const textRenderTaskRef = React.useRef<any | null>(null);
     const isTextRendering = React.useRef(false);
 
-    const { ref: inViewRef, inView } = useInView({
-        threshold: 0,
-        rootMargin: "500px 0px"
-    });
-
     const { pageNumber, rotation } = pageInfo;
-    const pageIndex = pageNumber - 1;
 
     React.useEffect(() => {
         let isCancelled = false;
@@ -52,10 +47,7 @@ export function PdfPage({
             let pageProxy: PDFPageProxy | null = null;
             try {
                 pageProxy = await pdfDoc.getPage(pageNumber);
-                if (isCancelled) {
-                    if (pageProxy) pageProxy.cleanup();
-                    return;
-                }
+                if (isCancelled) return;
 
                 const newViewport = pageProxy.getViewport({ scale, rotation });
                 setViewport(newViewport);
@@ -88,7 +80,6 @@ export function PdfPage({
                 
                 // Render Text Layer
                 if (textLayerDiv && !isTextRendering.current) {
-                    isTextRendering.current = true;
                     if (textRenderTaskRef.current) {
                         textRenderTaskRef.current.cancel();
                     }
@@ -98,11 +89,12 @@ export function PdfPage({
                         if (!textContent) {
                             const newContent = await pageProxy.getTextContent() as TextContent;
                             if (isCancelled) return;
-                            onTextContentLoad(pageIndex, newContent);
+                            onTextContentLoad(newContent);
                             textContent = newContent;
                         }
 
                         if (textContent) {
+                            isTextRendering.current = true;
                             textLayerDiv.innerHTML = '';
                             textLayerDiv.style.setProperty('--scale-factor', String(scale));
                             
@@ -145,9 +137,8 @@ export function PdfPage({
             if (textRenderTaskRef.current) {
                 textRenderTaskRef.current.cancel();
             }
-            isTextRendering.current = false;
         };
-    }, [pdfDoc, pageNumber, scale, rotation, inView, cachedTextContent, onTextContentLoad, pageIndex]);
+    }, [pdfDoc, pageNumber, scale, rotation, inView, cachedTextContent, onTextContentLoad]);
 
     const isRotated = pageInfo.rotation % 180 !== 0;
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
@@ -155,16 +146,7 @@ export function PdfPage({
     const cssHeight = viewport ? viewport.height : (isRotated ? pageInfo.width : pageInfo.height) / (2 * dpr) * scale;
 
     return (
-         <div
-            ref={inViewRef}
-            className="page"
-            style={{ 
-                width: cssWidth, 
-                height: cssHeight,
-                ['--vw' as any]: `${cssWidth}px`,
-                ['--vh' as any]: `${cssHeight}px`,
-            }}
-        >
+         <>
             {!viewport ? (
                 <div className="w-full h-full flex items-center justify-center bg-gray-200">
                     <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
@@ -185,6 +167,8 @@ export function PdfPage({
                     </div>
                 </>
             )}
-        </div>
+        </>
     );
 }
+
+    

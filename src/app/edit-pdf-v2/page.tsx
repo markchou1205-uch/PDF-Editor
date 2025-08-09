@@ -759,27 +759,25 @@ const PageContainer = React.memo(function PageContainer({
             style={{ 
                 width: cssWidth, 
                 height: cssHeight,
-                overflow: 'hidden',
-                contain: 'layout paint size',
-                overflowAnchor: 'none',
+                ['--vw' as any]: `${cssWidth}px`,
+                ['--vh' as any]: `${cssHeight}px`,
             }}
             onMouseDown={onMouseDown}
             onMouseMove={onMouseMove}
         >
-            {inView ? (
-                <PdfPage
-                    pdfDoc={pdfDoc}
-                    pageInfo={pageInfo}
-                    scale={scale}
-                    isTextSelectable={isTextSelectable}
-                    textContent={textContent}
-                    onTextContentLoad={(content) => onTextContentLoad(index, content)}
-                >
-                    {children}
-                </PdfPage>
-            ) : (
-                <div style={{ width: cssWidth, height: cssHeight }} />
-            )}
+            <PdfPage
+                pdfDoc={pdfDoc}
+                pageInfo={pageInfo}
+                scale={scale}
+                inView={inView}
+                isTextSelectable={isTextSelectable}
+                textContent={textContent}
+                onTextContentLoad={(content) => onTextContentLoad(index, content)}
+            >
+                {children}
+            </PdfPage>
         </div>
     );
 });
+
+    
