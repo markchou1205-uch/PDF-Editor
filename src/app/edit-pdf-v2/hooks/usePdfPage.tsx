@@ -2,8 +2,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { PDFPageProxy, PageViewport, RenderTask, TextContent } from 'pdfjs-dist/types/src/display/api';
-import { TextContentWithStyles } from "../types";
+import type { PDFPageProxy, PageViewport, RenderTask } from 'pdfjs-dist/types/src/display/api';
+import type { TextContentWithStyles } from "../types";
 import { hardenTextLayer, debugTextLayer } from '../lib/debug-utils';
 
 
@@ -71,53 +71,57 @@ export function usePdfPage(
   const [baselinePx, setBaselinePx] = useState(0);
 
   const dpr = useMemo(() => Math.min(window.devicePixelRatio || 1, maxDpr), [maxDpr]);
-
+  const verRef = useRef(0);
   const renderTaskRef = useRef<RenderTask | null>(null);
-  const canvasDeps = [enabled, page, canvasEl, dpr, viewport?.width, viewport?.height, viewport?.rotation];
-  const textLayerDeps = [...canvasDeps, textLayerEl, textColor, baselineEm, disableCombineTextItems];
 
+  const deps = [
+    enabled,
+    page,
+    canvasEl,
+    textLayerEl,
+    dpr,
+    viewport?.width,
+    viewport?.height,
+    viewport?.rotation,
+  ];
 
   // Canvas render
   useEffect(() => {
     if (!enabled || !page || !viewport || !canvasEl) return;
-    
+    const ver = ++verRef.current;
+  
+    // 先取消舊任務
     renderTaskRef.current?.cancel();
     renderTaskRef.current = null;
-
-    const ctx = canvasEl.getContext("2d")!;
+  
+    // 先設定新 viewport 尺寸，避免 layout 閃白
+    const ctx = canvasEl.getContext('2d')!;
     canvasEl.width  = Math.floor(viewport.width * dpr);
     canvasEl.height = Math.floor(viewport.height * dpr);
     canvasEl.style.width  = `${viewport.width}px`;
     canvasEl.style.height = `${viewport.height}px`;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const rafId = requestAnimationFrame(() => {
-      // @ts-ignore
-      const task: RenderTask = page.render({ canvasContext: ctx, viewport });
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  
+    const raf = requestAnimationFrame(() => {
+      // 啟動新渲染
+      const task = page.render({ canvasContext: ctx, viewport });
       renderTaskRef.current = task;
-      task.promise.then(() => {
-            if(renderTaskRef.current === task) renderTaskRef.current = null;
-        }).catch((err) => {
-            if (err?.name !== 'RenderingCancelledException') {
-                 console.error("Canvas rendering error:", err);
-            }
-            if(renderTaskRef.current === task) renderTaskRef.current = null;
-        });
+      task.promise.finally(() => {
+        if (verRef.current === ver) renderTaskRef.current = null;
+      }).catch(() => {});
     });
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      renderTaskRef.current?.cancel();
-    };
+  
+    return () => { cancelAnimationFrame(raf); renderTaskRef.current?.cancel(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, canvasDeps);
+  }, deps);
 
   // TextLayer render
   useEffect(() => {
     if (!enabled || !page || !viewport || !textLayerEl) return;
+    const ver = ++verRef.current;
     let cancelled = false;
 
-    async function run() {
+    (async () => {
       try {
         setStatus("rendering");
         const cached =
@@ -125,7 +129,7 @@ export function usePdfPage(
           page!.getTextContent({ includeMarkedContent: true, disableCombineTextItems });
         textContentCache.set(page!, cached);
         const textContent = await cached;
-        if (cancelled) return;
+        if (cancelled || verRef.current !== ver) return;
 
         textLayerEl.innerHTML = "";
         textLayerEl.style.setProperty("--scale-factor", String(viewport.scale));
@@ -137,7 +141,7 @@ export function usePdfPage(
           textDivs: [],
         });
         await task.promise;
-        if (cancelled) return;
+        if (cancelled || verRef.current !== ver) return;
         
         hardenTextLayer(textLayerEl);
         debugTextLayer(textLayerEl);
@@ -150,15 +154,11 @@ export function usePdfPage(
             setStatus("error");
         }
       }
-    }
+    })();
 
-    const rafId = requestAnimationFrame(run);
-    return () => { 
-        cancelled = true; 
-        cancelAnimationFrame(rafId); 
-    };
+    return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, textLayerDeps);
+  }, deps);
 
   return { status, baselinePx, dpr };
 }
