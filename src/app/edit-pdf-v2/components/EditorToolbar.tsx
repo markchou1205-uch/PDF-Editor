@@ -32,6 +32,7 @@ interface EditorToolbarProps {
     onViewModeChange: (mode: 'editor' | 'thumbnail') => void;
     editorMode: EditorMode;
     onEditorModeChange: (mode: EditorMode, shapeType?: Shape['type']) => void;
+    onImageSelect: (event: React.ChangeEvent<HTMLInputElement>) => void;
 }
 
 export function EditorToolbar({
@@ -40,10 +41,18 @@ export function EditorToolbar({
   viewMode,
   onViewModeChange,
   editorMode,
-  onEditorModeChange
+  onEditorModeChange,
+  onImageSelect,
 }: EditorToolbarProps) {
     
     const setMode = (mode: EditorMode, shapeType?: Shape['type']) => () => onEditorModeChange(mode, shapeType);
+    const imageInputRef = React.useRef<HTMLInputElement>(null);
+
+    const handleImageClick = () => {
+        onEditorModeChange('image');
+        imageInputRef.current?.click();
+    };
+
 
   return (
     <div className="bg-white border-b p-2 flex items-center justify-between gap-4 z-10 px-4">
@@ -106,7 +115,14 @@ export function EditorToolbar({
                         <ChevronDown className="h-5 w-5" />
                     </Button>
                 </div>
-                <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600">
+                 <input
+                    type="file"
+                    ref={imageInputRef}
+                    className="hidden"
+                    accept="image/*"
+                    onChange={onImageSelect}
+                 />
+                <Button variant="ghost" size="icon" className={cn("h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600", editorMode === 'image' && 'bg-blue-600 text-white hover:bg-blue-700')} onClick={handleImageClick}>
                     <ImageIcon className="h-5 w-5" />
                 </Button>
                 <Button variant="ghost" size="icon" className="h-9 w-9 text-slate-500 hover:bg-blue-100 hover:text-blue-600" onClick={onRotate} disabled={!canRotate}>

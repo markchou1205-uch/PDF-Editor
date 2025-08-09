@@ -43,4 +43,14 @@ export interface Shape {
     strokeWidth: number;
 }
 
-    
+export interface ImageObject {
+  id: string;
+  pageIndex: number;
+  src: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  originalWidth: number;
+  originalHeight: number;
+}
