@@ -163,7 +163,7 @@ export function PdfPage({
   const displayHeight = originalHeight * scale;
 
   const containerWidth = isRotated ? displayHeight : displayWidth;
-  const containerHeight = isRotated ? displayWidth : displayHeight;
+  const containerHeight = isRotated ? displayHeight : displayHeight;
   
   const getCoordsFromEvent = (e: React.MouseEvent) => {
       if (!pageContainerRef.current) return {x: 0, y: 0};
