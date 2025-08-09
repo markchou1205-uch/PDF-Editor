@@ -7,7 +7,7 @@ import type { TextContentWithStyles, TextContent } from "../types";
 import { hardenTextLayer } from "../lib/harden-text-layer";
 
 
-const textContentCache = new WeakMap<PDFPageProxy, Promise<TextContent>>();
+const textContentCache = new WeakMap<PDFPageProxy, Promise<TextContentWithStyles>>();
 
 function median(a: number[]) {
   const b = a.slice().sort((x, y) => x - y);
@@ -131,71 +131,38 @@ export function usePdfPage(
             host.style.height = `${viewport.height}px`;
             host.style.setProperty('--scale-factor', String(viewport.scale));
         }
-
+        
         if (options.debug) (window as any).__vp_text = viewport;
 
         (async () => {
             try {
-                let textContent: TextContentWithStyles;
-                if (page.streamTextContent) {
-                    const reader = page.streamTextContent({
-                        includeMarkedContent: false,
-                        disableCombineTextItems: options.disableCombineTextItems,
-                    }).getReader();
+                const textContent = await (
+                    textContentCache.get(page) ?? 
+                    page.getTextContent({ 
+                      includeMarkedContent: false, 
+                      disableCombineTextItems: options.disableCombineTextItems 
+                    })
+                );
 
-                    const chunks: Uint8Array[] = [];
-                    while (true) {
-                        const { done, value } = await reader.read();
-                        if (done) break;
-                        chunks.push(value!);
-                    }
-
-                    if (cancelled) return;
-
-                    const totalLength = chunks.reduce((acc, chunk) => acc + chunk.length, 0);
-                    const concatenated = new Uint8Array(totalLength);
-                    let offset = 0;
-                    for (const chunk of chunks) {
-                        concatenated.set(chunk, offset);
-                        offset += chunk.length;
-                    }
-                    
-                    const decoder = new TextDecoder();
-                    const jsonString = decoder.decode(concatenated);
-                    
-                    if (!jsonString.trim()) {
-                       textContent = { items: [], styles: {} } as TextContentWithStyles;
-                    } else {
-                       textContent = JSON.parse(jsonString) as TextContentWithStyles;
-                    }
-
-                } else {
-                    textContent = await (textContentCache.get(page) ?? page.getTextContent({
-                        includeMarkedContent: false,
-                        disableCombineTextItems: options.disableCombineTextItems,
-                    })) as TextContentWithStyles;
-                }
-                
-                if (cancelled || verRef.current !== ver) return;
                 textContentCache.set(page, Promise.resolve(textContent));
-
+                if (cancelled || verRef.current !== ver) return;
 
                 textLayerEl.innerHTML = '';
                 
                 const task = (window as any).pdfjsLib.renderTextLayer({
+                    textContent,
                     container: textLayerEl,
                     viewport,
                     textDivs: [],
-                    textContentSource: textContent,
                 });
-                
+    
                 await task.promise;
                 if (cancelled || verRef.current !== ver) return;
 
                 dumpFirstTextNode(textLayerEl);
                 hardenTextLayer(textLayerEl);
                 countTransformedDivs(textLayerEl);
-
+    
                 const applied = applyBaselineFix(textLayerEl, { textContent, manualEm: options.baselineEm ?? 0.5 });
                 setBaselinePx(applied);
                 setStatus("done");
@@ -210,10 +177,10 @@ export function usePdfPage(
                         console.error('[PDF DEBUG] TextLayer is empty: renderTextLayer may not have run or was cleared.');
                     }
                     if (info.matrix === 'none' || !matHasRotation(info.matrix)) {
-                        console.warn('[PDF DEBUG] TextLayer child element transform is not a matrix or has no rotation component, it may not have been rendered with the latest viewport.', info.matrix);
+                        console.warn("[PDF DEBUG] TextLayer child element transform is not a matrix or has no rotation component, it may not have been rendered with the latest viewport.", info.matrix);
                     }
                     if (!fontFaceInjected()) {
-                        console.warn("[PDF DEBUG] 字型尚未注入 (FontFace blob:false)。請確認 CSP：font-src data: blob:; style-src 'unsafe-inline' blob:; 並確保 disableFontFace=false。");
+                        console.warn("[PDF DEBUG] Fonts not injected (FontFace blob:false). Check CSP: font-src data: blob:; style-src 'unsafe-inline' blob:; and ensure disableFontFace=false.");
                     }
                     const hud = mountHud(textLayerEl);
                     hud({
@@ -357,4 +324,6 @@ function countTransformedDivs(root: HTMLElement) {
     console.error('[TL CHECK] No text divs with transform were found, which means renderTextLayer is still not receiving the correct source.');
   }
 }
+    
+
     
