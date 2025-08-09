@@ -4,6 +4,7 @@
 import * as React from "react";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import * as pdfjs from "pdfjs-dist/build/pdf";
+import "pdfjs-dist/build/pdf.worker.mjs";
 
 import { useToast } from "@/hooks/use-toast";
 import { Toaster } from "@/components/ui/toaster";
@@ -57,7 +58,6 @@ type EditorState = {
   activeImageId: string | null;
   pendingImage: { src: string; width: number; height: number; } | null;
   isDrawing: boolean;
-  isManipulatingObject: boolean;
 };
 
 type EditorAction =
@@ -87,8 +87,6 @@ type EditorAction =
   | { type: 'SET_ACTIVE_IMAGE'; payload: string | null }
   | { type: 'DESELECT_ALL' }
   | { type: 'TOGGLE_PAGE_SELECTION'; payload: number }
-  | { type: 'START_MANIPULATING_OBJECT' }
-  | { type: 'STOP_MANIPULATING_OBJECT' }
   | { type: 'SET_PAGE_PROXIES'; payload: Map<number, PDFPageProxy> };
 
 
@@ -112,7 +110,6 @@ const initialState: EditorState = {
   activeImageId: null,
   pendingImage: null,
   isDrawing: false,
-  isManipulatingObject: false,
 };
 
 function editorReducer(state: EditorState, action: EditorAction): EditorState {
@@ -318,12 +315,6 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         }
         return { ...state, selectedPages: newSelected };
     }
-     case 'START_MANIPULATING_OBJECT': {
-      return { ...state, isManipulatingObject: true };
-    }
-    case 'STOP_MANIPULATING_OBJECT': {
-      return { ...state, isManipulatingObject: false };
-    }
     default:
       return state;
   }
@@ -334,7 +325,7 @@ export default function EditPdfPage() {
   const {
     pdfDoc, pageInfos, pageProxies, activePageIndex, scale, isLoading, fileName, viewMode,
     selectedPages, editorMode, textBoxes, activeTextBoxId, shapes, activeShapeId, drawingShape,
-    images, activeImageId, pendingImage, isDrawing, isManipulatingObject
+    images, activeImageId, pendingImage, isDrawing
   } = state;
 
   const [visiblePages, setVisiblePages] = React.useState<Record<number, boolean>>({});
@@ -459,7 +450,6 @@ export default function EditPdfPage() {
      if(isDrawing) {
        dispatch({ type: 'FINISH_DRAWING_SHAPE' });
      }
-     dispatch({ type: 'STOP_MANIPULATING_OBJECT' });
   }
   
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -515,12 +505,6 @@ export default function EditPdfPage() {
     return 'default';
   }
   
-  const handleObjectManipulationStart = () => {
-    dispatch({ type: 'START_MANIPULATING_OBJECT' });
-  };
-
-  const isTextSelectable = editorMode === 'select' && !isManipulatingObject;
-
   const viewports = React.useMemo(() => {
     return pageProxies.size > 0 ? pageInfos.map(p => pageProxies.get(p.pageNumber - 1)?.getViewport({ scale, rotation: p.rotation })) : [];
   }, [pageInfos, pageProxies, scale, pageInfos.length]);
@@ -580,7 +564,7 @@ export default function EditPdfPage() {
                                         viewport={viewport}
                                         enabled={!!visiblePages[index]}
                                         options={{
-                                            textColor: "transparent",
+                                            textColor: "red",
                                             baselineEm: 0.5,
                                             disableCombineTextItems: false,
                                             maxDpr: 2,
@@ -596,10 +580,7 @@ export default function EditPdfPage() {
                                                 image={img}
                                                 scale={scale}
                                                 onUpdate={(id, props) => dispatch({ type: 'UPDATE_IMAGE', payload: { id, props } })}
-                                                onSelect={() => {
-                                                    dispatch({ type: 'SET_ACTIVE_IMAGE', payload: img.id });
-                                                    handleObjectManipulationStart();
-                                                }}
+                                                onSelect={() => dispatch({ type: 'SET_ACTIVE_IMAGE', payload: img.id })}
                                                 onDelete={(id) => dispatch({ type: 'DELETE_IMAGE', payload: id })}
                                                 isActive={img.id === activeImageId}
                                                 />
@@ -610,10 +591,7 @@ export default function EditPdfPage() {
                                                 shape={s}
                                                 scale={scale}
                                                 onUpdate={(id, props) => dispatch({ type: 'UPDATE_SHAPE', payload: { id, props } })}
-                                                onSelect={() => {
-                                                    dispatch({ type: 'SET_ACTIVE_SHAPE', payload: s.id });
-                                                    handleObjectManipulationStart();
-                                                }}
+                                                onSelect={() => dispatch({ type: 'SET_ACTIVE_SHAPE', payload: s.id })}
                                                 onDelete={(id) => dispatch({ type: 'DELETE_SHAPE', payload: id })}
                                                 isActive={s.id === activeShapeId}
                                                 />
@@ -624,10 +602,7 @@ export default function EditPdfPage() {
                                                     textBox={tb}
                                                     scale={scale}
                                                     onUpdate={(id, props) => dispatch({ type: 'UPDATE_TEXTBOX', payload: { id, props }})}
-                                                    onSelect={() => {
-                                                        dispatch({ type: 'SET_ACTIVE_TEXTBOX', payload: tb.id });
-                                                        handleObjectManipulationStart();
-                                                    }}
+                                                    onSelect={() => dispatch({ type: 'SET_ACTIVE_TEXTBOX', payload: tb.id })}
                                                     onDelete={(id) => dispatch({ type: 'DELETE_TEXTBOX', payload: id })}
                                                     isActive={tb.id === activeTextBoxId}
                                                     editorRef={tb.id === activeTextBoxId ? editorRef : undefined}
