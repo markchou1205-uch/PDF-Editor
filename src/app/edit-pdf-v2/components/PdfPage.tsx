@@ -146,7 +146,7 @@ export function PdfPage({
     const cssHeight = viewport ? viewport.height : (isRotated ? pageInfo.width : pageInfo.height) / (2 * dpr) * scale;
 
     return (
-         <>
+         <div className="w-full h-full relative">
             {!viewport ? (
                 <div className="w-full h-full flex items-center justify-center bg-gray-200">
                     <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
@@ -160,15 +160,12 @@ export function PdfPage({
                         style={{pointerEvents: isTextSelectable ? 'auto' : 'none', width: cssWidth, height: cssHeight}}
                     />
                     <div
-                        className="absolute top-0 left-0 w-full h-full pointer-events-none z-30"
-                        style={{ pointerEvents: isTextSelectable ? 'none' : 'auto' }}
+                        className="annotationLayer"
                     >
                         {children}
                     </div>
                 </>
             )}
-        </>
+        </div>
     );
 }
-
-    

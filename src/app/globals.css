@@ -76,6 +76,8 @@ body {
   overflow: hidden;
   contain: layout paint size;
   overflow-anchor: none;
+  width:  var(--vw);
+  height: var(--vh);
 }
 .canvasLayer {
   position: absolute;
@@ -95,7 +97,18 @@ body {
   white-space: pre !important;
   transform-origin: 0 0 !important;
   /* Prohibit properties that destroy positioning/wrapping/alignment */
+  font-family: initial !important;
   text-align: initial !important;
   line-height: normal !important;
   letter-spacing: normal !important;
+}
+.annotationLayer {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    pointer-events: none;
+}
+
+.annotationLayer > * {
+    pointer-events: auto;
 }
