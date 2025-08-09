@@ -2,10 +2,11 @@
 "use client";
 
 import * as React from "react";
-import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy, type TextContent as PdfjsTextContent, type PageViewport } from "pdfjs-dist";
+import { type PDFDocumentProxy, type RenderTask, type PDFPageProxy, type PageViewport } from "pdfjs-dist";
 import type { PageInfo, TextContent } from "../types";
 import { Loader2 } from "lucide-react";
 import * as pdfjs from "pdfjs-dist";
+import { useInView } from "react-intersection-observer";
 
 interface PdfPageProps {
     pdfDoc: PDFDocumentProxy;
@@ -13,7 +14,7 @@ interface PdfPageProps {
     scale: number;
     isTextSelectable: boolean;
     textContent: TextContent | undefined;
-    onTextContentLoad: (content: TextContent) => void;
+    onTextContentLoad: (pageIndex: number, content: TextContent) => void;
     children: React.ReactNode;
 }
 
@@ -30,19 +31,24 @@ export function PdfPage({
     const textLayerRef = React.useRef<HTMLDivElement>(null);
     const [viewport, setViewport] = React.useState<PageViewport | null>(null);
     
-    // Refs to manage rendering tasks
     const renderTaskRef = React.useRef<RenderTask | null>(null);
     const textRenderTaskRef = React.useRef<any | null>(null);
 
+    const { ref: inViewRef, inView } = useInView({
+        threshold: 0,
+        rootMargin: "500px 0px"
+    });
+
     const { pageNumber, rotation } = pageInfo;
+    const pageIndex = pageNumber - 1;
 
     React.useEffect(() => {
         let isCancelled = false;
-        let pageProxy: PDFPageProxy | null = null;
         
         const renderPage = async () => {
-            if (!pdfDoc) return;
+            if (!pdfDoc || !inView) return;
             
+            let pageProxy: PDFPageProxy | null = null;
             try {
                 pageProxy = await pdfDoc.getPage(pageNumber);
                 if (isCancelled) return;
@@ -50,70 +56,57 @@ export function PdfPage({
                 const newViewport = pageProxy.getViewport({ scale, rotation });
                 setViewport(newViewport);
 
-                // --- Canvas Rendering ---
                 const canvas = canvasRef.current;
+                const textLayerDiv = textLayerRef.current;
+                
                 if (canvas) {
                     if (renderTaskRef.current) {
                         renderTaskRef.current.cancel();
                     }
-                    
                     const dpr = window.devicePixelRatio || 1;
                     const ctx = canvas.getContext("2d");
                     if (ctx) {
                         canvas.width = Math.floor(newViewport.width * dpr);
                         canvas.height = Math.floor(newViewport.height * dpr);
                         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-                        requestAnimationFrame(() => {
-                            if (isCancelled) return;
-                            renderTaskRef.current = pageProxy!.render({ canvasContext: ctx, viewport: newViewport });
-                            renderTaskRef.current.promise.finally(() => {
-                                renderTaskRef.current = null;
-                            });
-                        });
+                        
+                        renderTaskRef.current = pageProxy.render({ canvasContext: ctx, viewport: newViewport });
+                        await renderTaskRef.current.promise;
                     }
                 }
                 
-                // --- Text Layer Rendering ---
-                const textLayerDiv = textLayerRef.current;
-                if (!textLayerDiv) return;
-
-                // Always cancel previous text render task
-                if (textRenderTaskRef.current) {
-                    textRenderTaskRef.current.cancel();
-                }
-
-                // Get text content (from cache or fetch)
-                let textContentToRender = textContent;
-                if (!textContentToRender) {
-                    const newTextContent = await pageProxy.getTextContent();
-                    if (isCancelled) return;
-                    onTextContentLoad(newTextContent as TextContent);
-                    textContentToRender = newTextContent as TextContent;
-                }
-
-                // Render text layer
-                textLayerDiv.innerHTML = ''; // Clear previous content to avoid duplication
-                textLayerDiv.style.setProperty('--scale-factor', String(scale));
-                
-                textRenderTaskRef.current = pdfjs.renderTextLayer({
-                    textContentSource: textContentToRender,
-                    container: textLayerDiv,
-                    viewport: newViewport,
-                    textDivs: [],
-                });
-
-                textRenderTaskRef.current.promise.catch((error: any) => {
-                     if (error.name !== 'RenderingCancelledException') {
-                        console.error('TextLayer render error:', error);
+                if (textLayerDiv) {
+                    if (textRenderTaskRef.current) {
+                        textRenderTaskRef.current.cancel();
                     }
-                }).finally(() => {
-                    textRenderTaskRef.current = null;
-                });
+
+                    let content = textContent;
+                    if (!content) {
+                        content = await pageProxy.getTextContent() as TextContent;
+                        if(isCancelled) return;
+                        onTextContentLoad(pageIndex, content);
+                    }
+                    
+                    textLayerDiv.innerHTML = '';
+                    textLayerDiv.style.setProperty('--scale-factor', String(scale));
+                    
+                    textRenderTaskRef.current = pdfjs.renderTextLayer({
+                        textContentSource: content,
+                        container: textLayerDiv,
+                        viewport: newViewport,
+                        textDivs: [],
+                    });
+
+                    await textRenderTaskRef.current.promise;
+                }
                 
             } catch (error: any) {
                 if (error.name !== 'RenderingCancelledException') {
                     console.error(`Failed to render page ${pageNumber}`, error);
+                }
+            } finally {
+                 if (pageProxy && !isCancelled) {
+                    pageProxy.cleanup();
                 }
             }
         };
@@ -128,42 +121,45 @@ export function PdfPage({
             if (textRenderTaskRef.current) {
                 textRenderTaskRef.current.cancel();
             }
-            if (pageProxy) {
-                pageProxy.cleanup();
-            }
         };
-    }, [pdfDoc, pageNumber, scale, rotation, textContent, onTextContentLoad]);
+    }, [pdfDoc, pageNumber, scale, rotation, inView, textContent, onTextContentLoad, pageIndex]);
 
-    if (!viewport) {
-         return (
-            <div className="absolute inset-0 bg-white/50 flex items-center justify-center">
-                <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-            </div>
-        );
-    }
-    
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const cssWidth = viewport ? viewport.width : (isRotated ? pageInfo.height : pageInfo.width) / (2 * dpr) * scale;
+    const cssHeight = viewport ? viewport.height : (isRotated ? pageInfo.width : pageInfo.height) / (2 * dpr) * scale;
+    const isRotated = pageInfo.rotation % 180 !== 0;
+
     return (
-        <div 
+         <div
+            ref={inViewRef}
             className="page"
-            style={{
-                width: viewport.width,
-                height: viewport.height,
-                ['--vw' as any]: `${viewport.width}px`,
-                ['--vh' as any]: `${viewport.height}px`,
+            style={{ 
+                width: cssWidth, 
+                height: cssHeight,
+                ['--vw' as any]: `${cssWidth}px`,
+                ['--vh' as any]: `${cssHeight}px`,
             }}
         >
-            <canvas ref={canvasRef} className="canvasLayer" style={{ width: viewport.width, height: viewport.height}} />
-            <div 
-                ref={textLayerRef}
-                className="textLayer"
-                style={{pointerEvents: isTextSelectable ? 'auto' : 'none'}}
-            />
-            <div
-                className="absolute top-0 left-0 w-full h-full pointer-events-none z-30"
-                style={{ pointerEvents: isTextSelectable ? 'none' : 'auto' }}
-            >
-                {children}
-            </div>
+            {!viewport ? (
+                <div className="w-full h-full flex items-center justify-center bg-gray-200">
+                    <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+                </div>
+            ) : (
+                <>
+                    <canvas ref={canvasRef} className="canvasLayer" style={{ width: cssWidth, height: cssHeight}} />
+                    <div 
+                        ref={textLayerRef}
+                        className="textLayer"
+                        style={{pointerEvents: isTextSelectable ? 'auto' : 'none', width: cssWidth, height: cssHeight}}
+                    />
+                    <div
+                        className="absolute top-0 left-0 w-full h-full pointer-events-none z-30"
+                        style={{ pointerEvents: isTextSelectable ? 'none' : 'auto' }}
+                    >
+                        {children}
+                    </div>
+                </>
+            )}
         </div>
     );
 }
