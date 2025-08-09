@@ -23,7 +23,7 @@ export function PdfPage({
     pageInfo,
     scale,
     isTextSelectable,
-    textContent,
+    textContent: cachedTextContent,
     onTextContentLoad,
     children
 }: PdfPageProps) {
@@ -33,6 +33,7 @@ export function PdfPage({
     
     const renderTaskRef = React.useRef<RenderTask | null>(null);
     const textRenderTaskRef = React.useRef<any | null>(null);
+    const isTextRendering = React.useRef(false);
 
     const { ref: inViewRef, inView } = useInView({
         threshold: 0,
@@ -51,7 +52,10 @@ export function PdfPage({
             let pageProxy: PDFPageProxy | null = null;
             try {
                 pageProxy = await pdfDoc.getPage(pageNumber);
-                if (isCancelled) return;
+                if (isCancelled) {
+                    if (pageProxy) pageProxy.cleanup();
+                    return;
+                }
 
                 const newViewport = pageProxy.getViewport({ scale, rotation });
                 setViewport(newViewport);
@@ -59,6 +63,7 @@ export function PdfPage({
                 const canvas = canvasRef.current;
                 const textLayerDiv = textLayerRef.current;
                 
+                // Render Canvas
                 if (canvas) {
                     if (renderTaskRef.current) {
                         renderTaskRef.current.cancel();
@@ -70,34 +75,53 @@ export function PdfPage({
                         canvas.height = Math.floor(newViewport.height * dpr);
                         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
                         
-                        renderTaskRef.current = pageProxy.render({ canvasContext: ctx, viewport: newViewport });
-                        await renderTaskRef.current.promise;
+                        try {
+                           renderTaskRef.current = pageProxy.render({ canvasContext: ctx, viewport: newViewport });
+                           await renderTaskRef.current.promise;
+                        } catch (e: any) {
+                            if (e.name !== 'RenderingCancelledException') {
+                                throw e;
+                            }
+                        }
                     }
                 }
                 
-                if (textLayerDiv) {
+                // Render Text Layer
+                if (textLayerDiv && !isTextRendering.current) {
+                    isTextRendering.current = true;
                     if (textRenderTaskRef.current) {
                         textRenderTaskRef.current.cancel();
                     }
 
-                    let content = textContent;
-                    if (!content) {
-                        content = await pageProxy.getTextContent() as TextContent;
-                        if(isCancelled) return;
-                        onTextContentLoad(pageIndex, content);
-                    }
-                    
-                    textLayerDiv.innerHTML = '';
-                    textLayerDiv.style.setProperty('--scale-factor', String(scale));
-                    
-                    textRenderTaskRef.current = pdfjs.renderTextLayer({
-                        textContentSource: content,
-                        container: textLayerDiv,
-                        viewport: newViewport,
-                        textDivs: [],
-                    });
+                    try {
+                        let textContent = cachedTextContent;
+                        if (!textContent) {
+                            const newContent = await pageProxy.getTextContent() as TextContent;
+                            if (isCancelled) return;
+                            onTextContentLoad(pageIndex, newContent);
+                            textContent = newContent;
+                        }
 
-                    await textRenderTaskRef.current.promise;
+                        if (textContent) {
+                            textLayerDiv.innerHTML = '';
+                            textLayerDiv.style.setProperty('--scale-factor', String(scale));
+                            
+                            textRenderTaskRef.current = pdfjs.renderTextLayer({
+                                textContentSource: textContent,
+                                container: textLayerDiv,
+                                viewport: newViewport,
+                                textDivs: [],
+                            });
+
+                            await textRenderTaskRef.current.promise;
+                        }
+                    } catch(e: any) {
+                        if (e.name !== 'RenderingCancelledException') {
+                            throw e;
+                        }
+                    } finally {
+                        isTextRendering.current = false;
+                    }
                 }
                 
             } catch (error: any) {
@@ -121,13 +145,14 @@ export function PdfPage({
             if (textRenderTaskRef.current) {
                 textRenderTaskRef.current.cancel();
             }
+            isTextRendering.current = false;
         };
-    }, [pdfDoc, pageNumber, scale, rotation, inView, textContent, onTextContentLoad, pageIndex]);
+    }, [pdfDoc, pageNumber, scale, rotation, inView, cachedTextContent, onTextContentLoad, pageIndex]);
 
+    const isRotated = pageInfo.rotation % 180 !== 0;
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
     const cssWidth = viewport ? viewport.width : (isRotated ? pageInfo.height : pageInfo.width) / (2 * dpr) * scale;
     const cssHeight = viewport ? viewport.height : (isRotated ? pageInfo.width : pageInfo.height) / (2 * dpr) * scale;
-    const isRotated = pageInfo.rotation % 180 !== 0;
 
     return (
          <div
