@@ -25,14 +25,14 @@ import { DraggableImage } from "./components/DraggableImage";
 import { PdfPageView } from "./hooks/usePdfPage";
 
 if (typeof window !== "undefined") {
-  pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
-  pdfjs.GlobalWorkerOptions.cMapUrl = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/cmaps/`;
-  pdfjs.GlobalWorkerOptions.cMapPacked = true;
-  pdfjs.GlobalWorkerOptions.standardFontDataUrl = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/standard_fonts/`;
-  // @ts-ignore
-  pdfjs.GlobalWorkerOptions.disableFontFace = false;
-  // @ts-ignore
-  (window as any).pdfjsLib = pdfjs;
+    pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
+    pdfjs.GlobalWorkerOptions.cMapUrl = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/cmaps/`;
+    pdfjs.GlobalWorkerOptions.cMapPacked = true;
+    pdfjs.GlobalWorkerOptions.standardFontDataUrl = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/standard_fonts/`;
+    // @ts-ignore
+    pdfjs.GlobalWorkerOptions.disableFontFace = false;
+    // @ts-ignore
+    (window as any).pdfjsLib = pdfjs;
 }
 
 export type EditorMode = "select" | "pan" | "text" | "shape" | "image";
@@ -344,7 +344,7 @@ export default function EditPdfPage() {
 
     try {
       const arrayBuffer = await file.arrayBuffer();
-      const doc = await pdfjs.getDocument({ data: arrayBuffer, useSystemFonts: true }).promise;
+      const doc = await pdfjs.getDocument({ data: arrayBuffer }).promise;
       const infos = await extractPageInfos(doc);
       dispatch({ type: 'SET_PDF', payload: { doc, infos, file } });
       const proxies = await Promise.all(Array.from({length: doc.numPages}, (_, i) => doc.getPage(i + 1)))
@@ -505,7 +505,14 @@ export default function EditPdfPage() {
   }
   
   const viewports = React.useMemo(() => {
-    return pageProxies.size > 0 ? pageInfos.map(p => pageProxies.get(p.pageNumber - 1)?.getViewport({ scale, rotation: p.rotation })) : [];
+    return Array.from({ length: pageInfos.length }).map((_, index) => {
+        const pageInfo = pageInfos[index];
+        const pageProxy = pageProxies.get(index);
+        if (pageInfo && pageProxy) {
+            return pageProxy.getViewport({ scale, rotation: pageInfo.rotation });
+        }
+        return null;
+    });
   }, [pageInfos, pageProxies, scale]);
   
   return (
@@ -557,7 +564,7 @@ export default function EditPdfPage() {
                             {pageInfos.map((pageInfo, index) => {
                                 const viewport = viewports[index];
                                 return (
-                                <div key={`${pageInfo.pageNumber}-${pageInfo.rotation}`} data-index={index} className="my-4 relative" onMouseDown={(e) => handlePageMouseDown(e, index)}
+                                <div key={`${pageInfo.pageNumber}`} data-index={index} className="my-4 relative" onMouseDown={(e) => handlePageMouseDown(e, index)}
                                 >
                                     <PdfPageView
                                         page={pageProxies.get(index) ?? null}
@@ -685,7 +692,3 @@ export default function EditPdfPage() {
     </div>
   );
 }
-
-
-
-
