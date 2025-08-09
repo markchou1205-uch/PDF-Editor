@@ -88,11 +88,9 @@ export function usePdfPage(
     if (!enabled || !page || !viewport || !canvasEl) return;
     const ver = ++verRef.current;
   
-    // 先取消舊任務
     renderTaskRef.current?.cancel();
     renderTaskRef.current = null;
   
-    // 先設定新 viewport 尺寸，避免 layout 閃白
     const ctx = canvasEl.getContext('2d')!;
     canvasEl.width  = Math.floor(viewport.width * dpr);
     canvasEl.height = Math.floor(viewport.height * dpr);
@@ -101,7 +99,6 @@ export function usePdfPage(
     ctx.setTransform(dpr,0,0,dpr,0,0);
   
     const raf = requestAnimationFrame(() => {
-      // 啟動新渲染
       const task = page.render({ canvasContext: ctx, viewport });
       renderTaskRef.current = task;
       task.promise.finally(() => {
