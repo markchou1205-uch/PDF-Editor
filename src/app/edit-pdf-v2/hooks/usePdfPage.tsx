@@ -56,8 +56,8 @@ export function usePdfPage(
 
     renderTaskRef.current?.cancel();
     renderTaskRef.current = null;
-
-    ;(window as any).__vp_canvas = viewport;
+    
+    (window as any).__vp_canvas = viewport;
     const raf = requestAnimationFrame(() => {
         const renderContext = {
           canvasContext: ctx,
@@ -87,7 +87,7 @@ useEffect(() => {
               src = {
                 textContentSource: {
                   stream: page.streamTextContent({
-                    includeMarkedContent: false, 
+                    includeMarkedContent: false,
                     disableCombineTextItems: options.disableCombineTextItems,
                   }),
                 },
@@ -108,9 +108,9 @@ useEffect(() => {
             }
 
             // 在「要渲染」的這一刻才清空
-            textLayerEl.innerHTML = '';
             ;(window as any).__vp_text = viewport;
-
+            textLayerEl.innerHTML = '';
+            
             const task = (window as any).pdfjsLib.renderTextLayer({
               container: textLayerEl,
               viewport,              // 與 Canvas 同一個引用（你們已經 OK）
