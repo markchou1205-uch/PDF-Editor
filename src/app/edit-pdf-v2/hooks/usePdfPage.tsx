@@ -68,9 +68,6 @@ export function usePdfPage(
     maxDpr = 2,
   } = options;
 
-  console.log(`[usePdfPage DEBUG] Hook executing for page ${page?.pageNumber}. Rotation: ${viewport?.rotation}, Scale: ${viewport?.scale}`);
-
-
   const [status, setStatus] = useState<"idle"|"rendering"|"done"|"error">("idle");
   const [baselinePx, setBaselinePx] = useState(0);
 
@@ -85,8 +82,6 @@ export function usePdfPage(
     useEffect(() => {
         if (!enabled || !page || !viewport || !canvasEl) return;
         const ver = ++verRef.current;
-        
-        console.log(`[usePdfPage DEBUG] Canvas useEffect for page ${page.pageNumber}. Rotation: ${viewport.rotation}, Scale: ${viewport.scale}`);
         
         const hud = options.debug ? mountHud(canvasEl) : () => {};
 
@@ -130,8 +125,6 @@ export function usePdfPage(
         const ver = ++verRef.current;
         let cancelled = false;
         
-        console.log(`[usePdfPage DEBUG] TextLayer useEffect for page ${page.pageNumber}. Rotation: ${viewport.rotation}, Scale: ${viewport.scale}`);
-
         const host = textLayerEl.parentElement as HTMLElement | null;
         if (host) {
             host.style.width  = `${viewport.width}px`;
@@ -143,8 +136,7 @@ export function usePdfPage(
 
         (async () => {
             try {
-                let src: any;
-                const cachedTextContent = await (
+                const textContent = await (
                     textContentCache.get(page) ?? 
                     page.getTextContent({
                         includeMarkedContent: false,
@@ -153,10 +145,8 @@ export function usePdfPage(
                 );
 
                 if (cancelled) return;
-                textContentCache.set(page, Promise.resolve(cachedTextContent));
-                src = { textContent: cachedTextContent };
-
-
+                textContentCache.set(page, Promise.resolve(textContent));
+                
                 if (cancelled || verRef.current !== ver) return;
                 
                 textLayerEl.innerHTML = '';
@@ -164,14 +154,12 @@ export function usePdfPage(
                 const task = (window as any).pdfjsLib.renderTextLayer({
                     container: textLayerEl,
                     viewport,
-                    textDivs: [],
-                    ...src
+                    textContent,
                 });
                 
                 await task.promise;
                 if (cancelled || verRef.current !== ver) return;
 
-                const textContent = src.textContent;
                 if (!textContent) return;
 
                 dumpFirstTextNode(textLayerEl);
