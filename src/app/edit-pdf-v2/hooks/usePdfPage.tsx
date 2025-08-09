@@ -120,41 +120,44 @@ export function usePdfPage(
     if (host) {
       host.style.width  = `${viewport.width}px`;
       host.style.height = `${viewport.height}px`;
+      host.style.setProperty('--scale-factor', String(viewport.scale));
     }
   
     (async () => {
-      setStatus("rendering");
-      // textContent 可以快取；與 rotation 無關
-      const cached = textContentCache.get(page) ??
-        page.getTextContent({ includeMarkedContent: true, disableCombineTextItems });
-      textContentCache.set(page, cached);
-      const textContent = await cached;
-      if (cancelled || verRef.current !== ver) return;
-  
-      // **在即將渲染的這一刻才清空**
-      textLayerEl.innerHTML = '';
-  
-      // 使用「同一個」 viewport
-      const task = (window as any).pdfjsLib.renderTextLayer({
-        textContent, container: textLayerEl, viewport, textDivs: [],
-      });
-  
-      await task.promise;
-      if (cancelled || verRef.current !== ver) return;
+      try {
+        setStatus("rendering");
+        // textContent 可以快取；與 rotation 無關
+        const cached = textContentCache.get(page) ??
+          page.getTextContent({ includeMarkedContent: true, disableCombineTextItems });
+        textContentCache.set(page, cached);
+        const textContent = await cached;
+        if (cancelled || verRef.current !== ver) return;
+    
+        // **在即將渲染的這一刻才清空**
+        textLayerEl.innerHTML = '';
+    
+        // 使用「同一個」 viewport
+        const task = (window as any).pdfjsLib.renderTextLayer({
+          textContent, container: textLayerEl, viewport, textDivs: [],
+        });
+    
+        await task.promise;
+        if (cancelled || verRef.current !== ver) return;
 
-      hardenTextLayer(textLayerEl);
-      debugTextLayer(textLayerEl);
-  
-      // 基線微調（可留可去）
-      const applied = applyBaselineFix(textLayerEl, textContent, baselineEm);
-      setBaselinePx(applied);
-      setStatus("done");
-    })().catch((e:any) => {
+        hardenTextLayer(textLayerEl);
+        // debugTextLayer(textLayerEl);
+    
+        // 基線微調（可留可去）
+        const applied = applyBaselineFix(textLayerEl, textContent, baselineEm);
+        setBaselinePx(applied);
+        setStatus("done");
+      } catch (e:any) {
         if (e?.name !== 'RenderingCancelledException') {
             console.error("TextLayer rendering error:", e);
             setStatus("error");
         }
-    });
+      }
+    })();
   
     return () => { cancelled = true; };
   }, deps);
