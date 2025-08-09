@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PDFPageProxy, PageViewport, RenderTask } from 'pdfjs-dist/types/src/display/api';
 import type { TextContentWithStyles } from "../types";
-import { hardenTextLayer } from '../lib/debug-utils';
+import { hardenTextLayer } from "../lib/harden-text-layer";
 
 
 const textContentCache = new WeakMap<PDFPageProxy, Promise<TextContentWithStyles>>();
@@ -61,14 +61,13 @@ export function usePdfPage(
   viewport: PageViewport | null,
   canvasEl: HTMLCanvasElement | null,
   textLayerEl: HTMLDivElement | null,
-  opts: UsePdfPageOpts = {}
+  options: UsePdfPageOpts = {}
 ) {
   const {
     enabled = true,
     maxDpr = 2,
-    baselineEm = 0.5,
     disableCombineTextItems = false,
-  } = opts;
+  } = options;
 
   const [status, setStatus] = useState<"idle"|"rendering"|"done"|"error">("idle");
   const [baselinePx, setBaselinePx] = useState(0);
@@ -88,7 +87,7 @@ export function usePdfPage(
     if (!enabled || !page || !viewport || !canvasEl) return;
     const ver = ++verRef.current;
   
-    const hud = opts.debug ? mountHud(canvasEl) : () => {};
+    const hud = options.debug ? mountHud(canvasEl) : () => {};
   
     const ctx = canvasEl.getContext('2d')!;
     canvasEl.width  = Math.floor(viewport.width * dpr);
@@ -99,15 +98,15 @@ export function usePdfPage(
   
     renderTaskRef.current?.cancel();
     renderTaskRef.current = null;
-  
-    if (opts.debug) (window as any).__vp_canvas = viewport;
+    
+    if (options.debug) (window as any).__vp_canvas = viewport;
   
     const raf = requestAnimationFrame(() => {
       const task = page.render({ canvasContext: ctx, viewport });
       renderTaskRef.current = task;
       task.promise.finally(() => {
         if (verRef.current === ver) renderTaskRef.current = null;
-        if (opts.debug) {
+        if (options.debug) {
           const ancestors = walkAncestorTransform(canvasEl);
           hud({
             ver,
@@ -129,7 +128,7 @@ export function usePdfPage(
     if (!enabled || !page || !viewport || !textLayerEl) return;
     const ver = ++verRef.current;
     let cancelled = false;
-  
+
     const host = textLayerEl.parentElement as HTMLElement | null;
     if (host) {
       host.style.width  = `${viewport.width}px`;
@@ -137,7 +136,7 @@ export function usePdfPage(
       host.style.setProperty('--scale-factor', String(viewport.scale));
     }
     
-    if (opts.debug) (window as any).__vp_text = viewport;
+    if (options.debug) (window as any).__vp_text = viewport;
 
     (async () => {
         try {
@@ -151,19 +150,21 @@ export function usePdfPage(
             textLayerEl.innerHTML = '';
         
             const task = (window as any).pdfjsLib.renderTextLayer({
-            textContent, container: textLayerEl, viewport, textDivs: [],
+                textContentSource: textContent,
+                container: textLayerEl,
+                viewport,
+                textDivs: [],
             });
         
             await task.promise;
             if (cancelled || verRef.current !== ver) return;
-
             hardenTextLayer(textLayerEl);
         
-            const applied = applyBaselineFix(textLayerEl, { textContent, manualEm: baselineEm });
+            const applied = applyBaselineFix(textLayerEl, { textContent, manualEm: options.baselineEm ?? 0.5 });
             setBaselinePx(applied);
             setStatus("done");
-            
-            if (opts.debug) {
+
+            if (options.debug) {
                 const sameRef = (window as any).__vp_canvas === viewport && (window as any).__vp_text === viewport;
                 if (!sameRef) {
                   console.warn('[PDF DEBUG] Canvas and TextLayer are not using the same viewport object reference.');
@@ -188,7 +189,6 @@ export function usePdfPage(
                   fontFace: fontFaceInjected(),
                 });
             }
-
         } catch (e:any) {
             if (e?.name !== 'RenderingCancelledException') {
                 console.error("TextLayer rendering error:", e);
