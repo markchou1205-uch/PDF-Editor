@@ -11,15 +11,14 @@ export type UsePdfPageOpts = {
   rotation?: number;
   scale?: number;
   debug?: boolean;
-  disableCombineTextItems?: boolean;
 };
 
 function applyOverlayRotation(el: HTMLElement, w: number, h: number, r: number) {
-  el.style.transformOrigin = '0 0';
-  if (r === 0)      el.style.transform = 'none';
-  else if (r === 90)  el.style.transform = `rotate(90deg) translate(0, -${h}px)`;
-  else if (r === 180) el.style.transform = `rotate(180deg) translate(-${w}px, -${h}px)`;
-  else if (r === 270) el.style.transform = `rotate(270deg) translate(-${w}px, 0)`;
+    el.style.transformOrigin = '0 0';
+    if (r === 0)      el.style.transform = 'none';
+    else if (r === 90)  el.style.transform = `rotate(90deg) translate(0, -${h}px)`;
+    else if (r === 180) el.style.transform = `rotate(180deg) translate(-${w}px, -${h}px)`;
+    else if (r === 270) el.style.transform = `rotate(270deg) translate(-${w}px, 0)`;
 }
 
 export function usePdfPage(
@@ -32,7 +31,6 @@ export function usePdfPage(
     maxDpr = 2,
     rotation = 0,
     scale = 1,
-    disableCombineTextItems = true
   } = options;
 
   const [status, setStatus] = useState<"idle"|"rendering"|"done"|"error">("idle");
@@ -61,7 +59,6 @@ export function usePdfPage(
     
     const r = ((rotation % 360) + 360) % 360;
 
-    // 1. Set page frame size
     const frameW = (r % 180 === 0) ? baseVp.width  : baseVp.height;
     const frameH = (r % 180 === 0) ? baseVp.height : baseVp.width;
     pageEl.style.width  = `${frameW}px`;
@@ -69,7 +66,6 @@ export function usePdfPage(
     pageEl.style.position = 'relative';
     pageEl.style.overflow = 'visible';
     
-    // 2. Set canvas size
     const ctx = canvasEl.getContext('2d')!;
     const pxW = Math.max(1, Math.floor(baseVp.width  * dpr));
     const pxH = Math.max(1, Math.floor(baseVp.height * dpr));
@@ -79,7 +75,6 @@ export function usePdfPage(
     canvasEl.style.height = `${baseVp.height}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // 3. Apply rotation to layer group
     applyOverlayRotation(layerGroupEl, baseVp.width, baseVp.height, r);
 
     renderTaskRef.current?.cancel();
@@ -87,7 +82,6 @@ export function usePdfPage(
   
     const raf = requestAnimationFrame(() => {
       setStatus("rendering");
-      // Render using the unrotated viewport
       const task = page.render({ canvasContext: ctx, viewport: baseVp });
       renderTaskRef.current = task;
       task.promise.then(() => {
@@ -117,14 +111,12 @@ export function usePdfPage(
 
         const textContent = await page.getTextContent({
             includeMarkedContent: false,
-            disableCombineTextItems: options.disableCombineTextItems,
         });
         if (cancelled || verRef.current !== ver) return;
 
         textLayerEl.innerHTML = '';
         textLayerEl.style.setProperty('--scale-factor', String(baseVp.scale));
         
-        // Render using the unrotated viewport
         const task = (window as any).pdfjsLib.renderTextLayer({
             container: textLayerEl,
             viewport: baseVp,
@@ -134,16 +126,16 @@ export function usePdfPage(
 
         await task.promise;
         if (cancelled || verRef.current !== ver) return;
+
     })();
 
     return () => { cancelled = true; };
-  }, [enabled, page, textRef, baseVp, disableCombineTextItems]);
+  }, [enabled, page, textRef, baseVp]);
 
 
   return { status, canvasRef, textRef, layerGroupRef };
 }
 
-/** Page View Component: Provides page dimensions and refs for the hook to use */
 export function PdfPageView(props: {
   page: PDFPageProxy | null;
   enabled?: boolean;
