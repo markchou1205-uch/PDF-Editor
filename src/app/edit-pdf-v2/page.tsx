@@ -420,7 +420,7 @@ export default function EditPdfPage() {
     let target = e.target as HTMLElement | null;
     let isClickOnObject = false;
     while(target) {
-        if (target.dataset && (target.dataset.draggableTextbox || target.dataset.draggableShape || target.dataset.draggableImage || target.dataset.floatingToolbar || target.dataset.floatingShapeToolbar || target.dataset.floatingImageToolbar || target.dataset.annotationObject)) {
+        if (target.dataset && (target.dataset.draggableTextbox || target.dataset.draggableShape || target.dataset.draggableImage || target.dataset.floatingToolbar || target.dataset.floatingShapeToolbar || target.dataset.floatingImageToolbar || target.dataset.annotationObject || target.dataset.annotationToolbar)) {
             isClickOnObject = true;
             break;
         }
@@ -450,17 +450,13 @@ export default function EditPdfPage() {
     }
 
     const range = selection.getRangeAt(0);
-    const targetSpan = range.startContainer.parentElement?.closest('.textLayer span');
-    if (!targetSpan) {
-        dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
-        return;
-    }
-
-    const pageDiv = targetSpan.closest('div[data-page-number]');
+    const pageDiv = (range.startContainer.parentElement as HTMLElement)?.closest('div[data-page-number]');
+    
     if (!pageDiv) {
         dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
         return;
     }
+
     const pageIndex = parseInt(pageDiv.getAttribute('data-page-number')!, 10) - 1;
     const rect = range.getBoundingClientRect();
 
