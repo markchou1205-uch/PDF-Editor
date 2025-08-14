@@ -24,6 +24,7 @@ import { DraggableImage } from "./components/DraggableImage";
 import { PdfPageView } from "./hooks/usePdfPage";
 import { FloatingAnnotationToolbar } from "./components/FloatingAnnotationToolbar";
 import { AnnotationObject } from "./components/AnnotationObject";
+import { useCallback } from "react";
 
 if (typeof window !== "undefined") {
     pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
@@ -364,8 +365,6 @@ export default function EditPdfPage() {
     selectedPages, editorMode, textBoxes, activeTextBoxId, shapes, activeShapeId, drawingShape,
     images, activeImageId, pendingImage, isDrawing, selectionToolbar, annotations
   } = state;
-  
-  console.log("DEBUG (Page): Rendering. selectionToolbar state:", state.selectionToolbar);
 
   const lastShowRef = React.useRef(0);
   const [visiblePages, setVisiblePages] = React.useState<Record<number, boolean>>({});
@@ -443,33 +442,25 @@ export default function EditPdfPage() {
     }
   }
 
-    const handleMouseUp = React.useCallback((e: MouseEvent) => {
-        console.log("DEBUG (Page): handleMouseUp triggered.");
+    const handleMouseUp = useCallback((e: MouseEvent) => {
         setTimeout(() => {
             const sel = window.getSelection();
             if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
                  if (Date.now() - lastShowRef.current < GRACE_MS) {
-                    console.log("DEBUG (Page): Grace period active, ignoring hide.");
                     return;
                 }
-                console.log("DEBUG (Page): No selection or collapsed, hiding toolbar.");
                 dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
                 return;
             }
 
-            console.log("DEBUG (Page): Valid selection found.");
             const range = sel.getRangeAt(0);
-            
             const pageDiv = (range.startContainer.parentElement as HTMLElement)?.closest('div[data-page-number]');
-            console.log("DEBUG (Page): Found page container:", pageDiv);
-            
             if (!pageDiv) return;
 
             const pageIndex = parseInt(pageDiv.getAttribute('data-page-number')!, 10) - 1;
             const rect = getSelectionRect(sel);
             
             const payload = { show: true, rect, pageIndex };
-            console.log("DEBUG (Page): Dispatching SHOW_SELECTION_TOOLBAR with payload:", payload);
             dispatch({ type: 'SHOW_SELECTION_TOOLBAR', payload });
             lastShowRef.current = Date.now();
         }, 0);
@@ -584,21 +575,39 @@ export default function EditPdfPage() {
         const pageIndex = parseInt(pageDiv.getAttribute('data-page-number')!, 10) - 1;
         const pageRect = pageContainer.getBoundingClientRect();
         
-        const rects = range.getClientRects();
-        for (let i = 0; i < rects.length; i++) {
-            const rect = rects[i];
+        if (type === 'encircle') {
+            const unionRect = getSelectionRect(selection);
+            if (!unionRect) return;
             const newAnnotation: Annotation = {
-                id: `anno-${Date.now()}-${i}`,
+                id: `anno-${Date.now()}`,
                 pageIndex,
                 type,
                 rect: {
-                    x: (rect.x - pageRect.left) / scale,
-                    y: (rect.y - pageRect.top) / scale,
-                    width: rect.width / scale,
-                    height: rect.height / scale,
+                    x: (unionRect.x - pageRect.left) / scale,
+                    y: (unionRect.y - pageRect.top) / scale,
+                    width: unionRect.width / scale,
+                    height: unionRect.height / scale,
                 }
             };
             dispatch({ type: 'ADD_ANNOTATION', payload: newAnnotation });
+
+        } else {
+            const rects = range.getClientRects();
+            for (let i = 0; i < rects.length; i++) {
+                const rect = rects[i];
+                const newAnnotation: Annotation = {
+                    id: `anno-${Date.now()}-${i}`,
+                    pageIndex,
+                    type,
+                    rect: {
+                        x: (rect.x - pageRect.left) / scale,
+                        y: (rect.y - pageRect.top) / scale,
+                        width: rect.width / scale,
+                        height: rect.height / scale,
+                    }
+                };
+                dispatch({ type: 'ADD_ANNOTATION', payload: newAnnotation });
+            }
         }
 
         selection.removeAllRanges();
@@ -657,7 +666,6 @@ export default function EditPdfPage() {
                             className="absolute inset-0 overflow-auto bg-secondary p-4 md:p-8"
                             style={{ overscrollBehavior: 'contain' }}
                         >
-                            {console.log("DEBUG (Page): Rendering FloatingAnnotationToolbar. Props:", { refExists: !!editorContainerRef.current, rect: selectionToolbar.rect })}
                             {selectionToolbar.show && selectionToolbar.rect && (
                                 <FloatingAnnotationToolbar
                                     containerRef={editorContainerRef}

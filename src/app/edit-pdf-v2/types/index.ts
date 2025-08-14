@@ -82,7 +82,9 @@ export interface Annotation {
         y: number;
         width: number;
         height: number;
+        unionRect?: { x: number, y: number, width: number, height: number };
     }
+    scale?: number;
 }
 
     

@@ -21,9 +21,21 @@ const getAnnotationStyle = (annotation: Annotation): React.CSSProperties => {
         case 'underline':
             return { borderBottom: '2px solid black' };
         case 'strikethrough':
-            return { textDecoration: 'line-through', textDecorationColor: 'black' };
+            return { 
+                backgroundColor: 'black',
+                height: '2px',
+                transform: `translateY(${annotation.rect.height / 2}px)`,
+             };
         case 'encircle':
-            return { border: '2px solid red', borderRadius: '50%' };
+            return { 
+                border: '2px solid red', 
+                borderRadius: '50%',
+                // Make the circle slightly larger than the bounding box
+                top: `${(annotation.rect.y - annotation.rect.height * 0.1) * annotation.scale}px`,
+                left: `${(annotation.rect.x - annotation.rect.width * 0.1) * annotation.scale}px`,
+                width: `${annotation.rect.width * 1.2 * annotation.scale}px`,
+                height: `${annotation.rect.height * 1.2 * annotation.scale}px`,
+            };
         default:
             return {};
     }
@@ -33,19 +45,38 @@ export function AnnotationObject({ annotation, scale, onDelete }: AnnotationObje
     const { id, rect } = annotation;
     const [isHovered, setIsHovered] = React.useState(false);
     
-    const style: React.CSSProperties = {
+    // Base style for position and size
+    const baseStyle: React.CSSProperties = {
         position: 'absolute',
         left: `${rect.x * scale}px`,
         top: `${rect.y * scale}px`,
         width: `${rect.width * scale}px`,
         height: `${rect.height * scale}px`,
-        ...getAnnotationStyle(annotation),
     };
+
+    // Annotation-specific style overrides
+    const annotationStyle = getAnnotationStyle({...annotation, scale});
+
+    const finalStyle = { ...baseStyle, ...annotationStyle };
+    
+    // For strikethrough, we need to adjust the top position.
+    if(annotation.type === 'strikethrough'){
+        finalStyle.top = `${(rect.y + rect.height / 2 - 1) * scale}px`;
+        finalStyle.height = `${2}px`;
+    }
+
+     if(annotation.type === 'encircle'){
+        finalStyle.top = `${(rect.y - rect.height * 0.1) * scale}px`;
+        finalStyle.left = `${(rect.x - rect.width * 0.1) * scale}px`;
+        finalStyle.width = `${rect.width * 1.2 * scale}px`;
+        finalStyle.height = `${rect.height * 1.2 * scale}px`;
+    }
+
 
     return (
         <div
             data-annotation-object="true"
-            style={style}
+            style={finalStyle}
             className="group"
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
