@@ -27,7 +27,11 @@ const ACTIONS: Annotation['type'][] = ['highlight', 'redact', 'underline', 'stri
 export function FloatingAnnotationToolbar({ containerRef, selectionRect, onAction }: FloatingAnnotationToolbarProps) {
     const [style, setStyle] = React.useState<React.CSSProperties>({});
     
+    console.log("DEBUG (Toolbar): Rendering. Received selectionRect:", selectionRect);
+
+
     React.useLayoutEffect(() => {
+        console.log("DEBUG (Toolbar): useLayoutEffect triggered.");
         if (!selectionRect || !containerRef.current) {
             setStyle({ display: 'none' });
             return;
@@ -47,6 +51,9 @@ export function FloatingAnnotationToolbar({ containerRef, selectionRect, onActio
             display: 'block',
         };
         
+        console.log("DEBUG (Toolbar): containerRef Rect:", containerBoundingRect);
+        console.log("DEBUG (Toolbar): selectionRect:", selectionRect);
+        console.log("DEBUG (Toolbar): Calculated Style:", newStyle);
         setStyle(newStyle);
         
     }, [selectionRect, containerRef]);

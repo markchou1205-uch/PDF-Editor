@@ -343,6 +343,9 @@ export default function EditPdfPage() {
     selectedPages, editorMode, textBoxes, activeTextBoxId, shapes, activeShapeId, drawingShape,
     images, activeImageId, pendingImage, isDrawing, selectionToolbar, annotations
   } = state;
+  
+  console.log("DEBUG (Page): Rendering. selectionToolbar state:", state.selectionToolbar);
+
 
   const [visiblePages, setVisiblePages] = React.useState<Record<number, boolean>>({});
 
@@ -439,24 +442,38 @@ export default function EditPdfPage() {
     }
   }
 
-  const handleMouseUp = (e: MouseEvent) => {
+  const handleMouseUp = React.useCallback((e: MouseEvent) => {
+    console.log("DEBUG (Page): handleMouseUp triggered.");
+
     if (isDrawing) {
         dispatch({ type: 'FINISH_DRAWING_SHAPE' });
     }
 
     const target = e.target as HTMLElement;
     if (target.closest('[data-annotation-toolbar]')) {
+        console.log("DEBUG (Page): Clicked on toolbar, ignoring.");
         return;
     }
 
     const selection = window.getSelection();
+    console.log("DEBUG (Page): Selection object:", selection);
+
     if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
-        dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
+        console.log("DEBUG (Page): No valid selection or selection is collapsed.");
+        const isClickOnAnnotation = target.closest('[data-annotation-object="true"]');
+        if (!isClickOnAnnotation) {
+          console.log("DEBUG (Page): Hiding selection toolbar.");
+          dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
+        }
         return;
     }
     
+    console.log("DEBUG (Page): Valid selection found. Range count:", selection.rangeCount);
     const range = selection.getRangeAt(0);
+    console.log("DEBUG (Page): Range object:", range);
+    
     const pageDiv = (range.startContainer.parentElement as HTMLElement)?.closest('div[data-page-number]');
+    console.log("DEBUG (Page): Found page container:", pageDiv);
     
     if (!pageDiv) {
         dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
@@ -465,9 +482,10 @@ export default function EditPdfPage() {
 
     const pageIndex = parseInt(pageDiv.getAttribute('data-page-number')!, 10) - 1;
     const rect = range.getBoundingClientRect();
-
-    dispatch({ type: 'SHOW_SELECTION_TOOLBAR', payload: { show: true, rect, pageIndex } });
-  };
+    const payload = { show: true, rect, pageIndex };
+    console.log("DEBUG (Page): Dispatching SHOW_SELECTION_TOOLBAR with payload:", payload);
+    dispatch({ type: 'SHOW_SELECTION_TOOLBAR', payload });
+  }, [isDrawing]);
 
   const handlePageMouseDown = (e: React.MouseEvent<HTMLDivElement>, pageIndex: number) => {
     const isObjectMode = editorMode === 'select' || editorMode === 'pan';
@@ -548,7 +566,7 @@ export default function EditPdfPage() {
         return () => {
             document.removeEventListener('mouseup', handleMouseUp);
         };
-    }, [isDrawing]);
+    }, [handleMouseUp]);
 
 
     const handleAddAnnotation = (type: Annotation['type']) => {
@@ -637,6 +655,7 @@ export default function EditPdfPage() {
                             className="absolute inset-0 overflow-auto bg-secondary p-4 md:p-8"
                             style={{ overscrollBehavior: 'contain' }}
                         >
+                            {console.log("DEBUG (Page): Rendering FloatingAnnotationToolbar. Props:", { refExists: !!editorContainerRef.current, rect: selectionToolbar.rect })}
                             {selectionToolbar.show && selectionToolbar.rect && (
                                 <FloatingAnnotationToolbar
                                     containerRef={editorContainerRef}
