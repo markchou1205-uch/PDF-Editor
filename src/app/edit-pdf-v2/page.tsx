@@ -25,6 +25,7 @@ import { PdfPageView } from "./hooks/usePdfPage";
 import { FloatingAnnotationToolbar } from "./components/FloatingAnnotationToolbar";
 import { AnnotationObject } from "./components/AnnotationObject";
 import { useCallback } from "react";
+import { cn } from "@/lib/utils";
 
 
 if (typeof window !== "undefined") {
@@ -492,7 +493,7 @@ export default function EditPdfPage() {
 
 
   const handlePageMouseDown = (e: React.MouseEvent<HTMLDivElement>, pageIndex: number) => {
-    const isObjectInteraction = (e.target as HTMLElement).closest('[data-draggable-image], [data-draggable-shape], [data-draggable-textbox]');
+    const isObjectInteraction = (e.target as HTMLElement).closest('[data-draggable-image], [data-draggable-shape], [data-draggable-textbox], [data-annotation-object]');
     if (isObjectInteraction) {
         return; 
     }
@@ -645,6 +646,8 @@ export default function EditPdfPage() {
     return 'default';
   }
   
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+
   return (
     <div className="flex h-screen w-full bg-slate-50 text-foreground overflow-hidden font-sans">
        <Toaster />
@@ -723,8 +726,16 @@ export default function EditPdfPage() {
                                 onMouseMove={handlePageMouseMove}
                             >
                             {pageInfos.map((pageInfo, index) => {
+                                const isRotated = pageInfo.rotation % 180 !== 0;
+                                const displayWidth = (isRotated ? pageInfo.height : pageInfo.width) / (2*dpr) * scale;
+                                const displayHeight = (isRotated ? pageInfo.width : pageInfo.height) / (2*dpr) * scale;
+
                                 return (
-                                <div key={pageInfo.pageNumber} data-page-number={pageInfo.pageNumber} className="my-4" onMouseDown={(e) => handlePageMouseDown(e, index)}
+                                <div key={`${pageInfo.pageNumber}-${pageInfo.rotation}`} 
+                                    data-page-number={pageInfo.pageNumber} 
+                                    className="my-4 relative" 
+                                    style={{width: displayWidth, height: displayHeight}}
+                                    onMouseDown={(e) => handlePageMouseDown(e, index)}
                                 >
                                     <PdfPageView
                                         page={pageProxies.get(index) ?? null}
@@ -832,3 +843,5 @@ export default function EditPdfPage() {
     </div>
   );
 }
+
+    
