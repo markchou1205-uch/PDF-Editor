@@ -2,8 +2,9 @@
 "use client";
 
 import * as React from "react";
-import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
+import type { PDFDocumentProxy, RenderTask, PDFPageProxy } from "pdfjs-dist";
 import * as pdfjs from "pdfjs-dist/build/pdf";
+import { useInView } from "react-intersection-observer";
 
 import { useToast } from "@/hooks/use-toast";
 import { Toaster } from "@/components/ui/toaster";
@@ -25,9 +26,6 @@ import { DraggableImage } from "./components/DraggableImage";
 import { FloatingAnnotationToolbar } from "./components/FloatingAnnotationToolbar";
 import { AnnotationObject } from "./components/AnnotationObject";
 import { useCallback } from "react";
-import { useInView } from "react-intersection-observer";
-import { cn } from "@/lib/utils";
-
 
 if (typeof window !== "undefined") {
     pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
@@ -372,7 +370,7 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
   const textLayerRef = React.useRef<HTMLDivElement>(null);
   const [isRendering, setIsRendering] = React.useState(false);
   const [hasBeenRendered, setHasBeenRendered] = React.useState(false);
-  const renderTaskRef = React.useRef<any | null>(null);
+  const renderTaskRef = React.useRef<RenderTask | null>(null);
 
   const { ref: inViewRef, inView } = useInView({
     threshold: 0,
@@ -408,32 +406,14 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
           viewport: viewport,
         };
         
-        if (renderTaskRef.current?.canvas) {
-            renderTaskRef.current.canvas.cancel();
-        }
-        if (renderTaskRef.current?.text) {
-             renderTaskRef.current.text.cancel();
+        if (renderTaskRef.current) {
+            renderTaskRef.current.cancel();
         }
         
-        const canvasRenderTask = pageProxy.render(renderContext);
-        
-        const textLayer = textLayerRef.current;
-        let textRenderTask;
-        if (textLayer) {
-            const textContent = await pageProxy.getTextContent();
-            if(isCancelled) return;
-            textLayer.innerHTML = '';
-            textLayer.style.setProperty('--scale-factor', String(viewport.scale));
-            textRenderTask = (window as any).pdfjsLib.renderTextLayer({
-                container: textLayer,
-                textContent,
-                viewport,
-            });
-        }
-        
-        renderTaskRef.current = { canvas: canvasRenderTask, text: textRenderTask };
+        const renderTask = pageProxy.render(renderContext);
+        renderTaskRef.current = renderTask;
 
-        await Promise.all([canvasRenderTask.promise, textRenderTask?.promise]);
+        await renderTask.promise;
 
         if (!isCancelled) {
           setIsRendering(false);
@@ -448,28 +428,29 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
           pageProxy.cleanup();
         }
         if (isCancelled) {
-          renderTaskRef.current?.canvas?.cancel();
-          renderTaskRef.current?.text?.cancel();
+          renderTaskRef.current?.cancel();
           renderTaskRef.current = null;
         }
       }
     };
     
     if (inView) {
-        renderPage();
+      renderPage();
     }
-
 
     return () => {
       isCancelled = true;
       if (renderTaskRef.current) {
-        renderTaskRef.current.canvas?.cancel();
-        renderTaskRef.current.text?.cancel();
+        renderTaskRef.current.cancel();
         renderTaskRef.current = null;
       }
     };
-  }, [inView, pdfDoc, pageNumber, scale, rotation]); // Re-render when scale or rotation changes
+  }, [inView, hasBeenRendered, pdfDoc, pageNumber]);
   
+  React.useEffect(() => {
+    setHasBeenRendered(false);
+  }, [scale, rotation]);
+
 
   const isRotated = pageInfo.rotation % 180 !== 0;
   
@@ -508,6 +489,7 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
           <canvas 
             ref={canvasRef} 
             className="canvasLayer"
+            style={{ width: '100%', height: '100%' }}
           />
           <div ref={textLayerRef} className="textLayer" />
           <div className="annotationLayer">
@@ -522,6 +504,7 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
     </div>
   );
 }
+
 
 export default function EditPdfPage() {
   const [state, dispatch] = React.useReducer(editorReducer, initialState);
@@ -876,7 +859,7 @@ export default function EditPdfPage() {
                     onImageSelect={handleImageSelect}
                 />
                 
-                <div className="flex-1 relative" ref={mainContainerRef}>
+                <div ref={mainContainerRef} className="flex-1 relative">
                     {viewMode === 'editor' ? (
                         <div 
                             className="absolute inset-0 overflow-auto bg-secondary p-4 md:p-8"
@@ -918,11 +901,6 @@ export default function EditPdfPage() {
                                 className="flex flex-col items-center gap-4"
                                 style={{cursor: getCursor()}}
                                 onMouseMove={handlePageMouseMove}
-                                onMouseDown={(e) => {
-                                    const target = e.target as HTMLElement;
-                                    if (target.closest('.page')) return;
-                                    dispatch({ type: 'DESELECT_ALL' });
-                                }}
                             >
                             {pageInfos.map((pageInfo, index) => (
                                 <div key={`${pageInfo.pageNumber}-${pageInfo.rotation}`} className="mb-4" onMouseDown={(e) => handlePageMouseDown(e, index)}>
