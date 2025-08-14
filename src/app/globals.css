@@ -82,8 +82,6 @@
 }
 .textLayer { 
   z-index: 20;
-  color: transparent;
-  pointer-events: none;
 }
 .annotationLayer {
     z-index: 21;
@@ -95,6 +93,7 @@
   white-space: pre !important;
   transform-origin: 0 0 !important;
   line-height: 1 !important;
+  color: transparent;
   pointer-events: auto;
   user-select: text;
 }

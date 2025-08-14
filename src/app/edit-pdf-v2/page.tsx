@@ -383,7 +383,6 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
     let isCancelled = false;
     
     const renderPage = async () => {
-      if (isRendering) return;
       setIsRendering(true);
       let pageProxy: PDFPageProxy | null = null;
       try {
@@ -403,10 +402,6 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
         canvas.height = viewport.height;
         canvas.width = viewport.width;
         
-        textLayer.innerHTML = "";
-        textLayer.style.width = `${viewport.width / renderScale * scale}px`;
-        textLayer.style.height = `${viewport.height / renderScale * scale}px`;
-
         const renderContext = {
           canvasContext: ctx,
           viewport: viewport,
@@ -420,7 +415,6 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
         renderTaskRef.current = renderTask;
 
         await renderTask.promise;
-        
         if (isCancelled) return;
         
         const textContent = await pageProxy.getTextContent();
@@ -460,7 +454,7 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
         renderTaskRef.current = null;
       }
     };
-  }, [inView, pdfDoc, pageNumber, rotation, scale, isRendering]);
+  }, [inView, pdfDoc, pageNumber, rotation, scale]);
 
 
   const isRotated = pageInfo.rotation % 180 !== 0;
@@ -1021,5 +1015,3 @@ export default function EditPdfPage() {
     </div>
   );
 }
-
-    
