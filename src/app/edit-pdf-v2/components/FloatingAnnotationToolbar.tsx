@@ -3,7 +3,7 @@
 
 import * as React from 'react';
 import { Button } from '@/components/ui/button';
-import { Bold, Italic, Underline, Strikethrough, Highlighter, Palette, Pen, Circle, Minus } from 'lucide-react';
+import { Underline, Strikethrough, Highlighter, Pen, Circle } from 'lucide-react';
 import type { Annotation } from '../types';
 
 interface FloatingAnnotationToolbarProps {
@@ -39,8 +39,8 @@ export function FloatingAnnotationToolbar({ containerRef, selectionRect, onActio
         
         const containerBoundingRect = containerRef.current.getBoundingClientRect();
         
-        const top = selectionRect.top - containerBoundingRect.top - 40; // 40px offset above selection
-        const left = selectionRect.left - containerBoundingRect.left + selectionRect.width / 2;
+        const top = (selectionRect.top - containerBoundingRect.top) - 40; // 40px offset above selection
+        const left = (selectionRect.left - containerBoundingRect.left) + selectionRect.width / 2;
 
         const newStyle: React.CSSProperties = {
             position: 'absolute',
@@ -63,7 +63,12 @@ export function FloatingAnnotationToolbar({ containerRef, selectionRect, onActio
     }
 
     return (
-        <div data-annotation-toolbar="true" style={style} onMouseUp={(e) => e.stopPropagation()}>
+        <div 
+            data-role="selection-toolbar" 
+            style={style} 
+            onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+        >
             <div className="flex items-center justify-center gap-1 rounded-md bg-white text-slate-700 p-1 shadow-lg border">
                 {ACTIONS.map(type => (
                     <Button

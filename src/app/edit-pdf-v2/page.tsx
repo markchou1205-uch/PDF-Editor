@@ -336,6 +336,28 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
   }
 }
 
+const lastShowRef = React.useRef(0);
+const GRACE_MS = 150;
+
+function getSelectionRect(sel: Selection): DOMRect | null {
+  if (!sel.rangeCount) return null;
+  const r = sel.getRangeAt(0);
+  const rects = Array.from(r.getClientRects());
+  if (!rects.length) return r.getBoundingClientRect() || null;
+  
+  const initialRect = rects[0];
+  const unionRect = rects.reduce((acc, t) => {
+    const left = Math.min(acc.left, t.left);
+    const top = Math.min(acc.top, t.top);
+    const right = Math.max(acc.right, t.right);
+    const bottom = Math.max(acc.bottom, t.bottom);
+    return new DOMRect(left, top, right - left, bottom - top);
+  }, initialRect);
+  
+  return unionRect;
+}
+
+
 export default function EditPdfPage() {
   const [state, dispatch] = React.useReducer(editorReducer, initialState);
   const {
@@ -422,70 +444,52 @@ export default function EditPdfPage() {
     }
   }
 
-  const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    let target = e.target as HTMLElement | null;
-    let isClickOnObject = false;
-    while(target) {
-        if (target.dataset && (target.dataset.draggableTextbox || target.dataset.draggableShape || target.dataset.draggableImage || target.dataset.floatingToolbar || target.dataset.floatingShapeToolbar || target.dataset.floatingImageToolbar || target.dataset.annotationObject || target.dataset.annotationToolbar)) {
-            isClickOnObject = true;
-            break;
-        }
-        if (target.closest('.textLayer span')) {
-            isClickOnObject = true;
-            break;
-        }
-        target = target.parentElement;
-    }
-    if(!isClickOnObject) {
-       dispatch({ type: 'DESELECT_ALL' });
-       dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
-    }
-  }
+    const handleMouseUp = React.useCallback((e: MouseEvent) => {
+        console.log("DEBUG (Page): handleMouseUp triggered.");
+        setTimeout(() => {
+            const sel = window.getSelection();
+            if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+                console.log("DEBUG (Page): No selection or collapsed, checking grace period.");
+                if (Date.now() - lastShowRef.current < GRACE_MS) {
+                    console.log("DEBUG (Page): Grace period active, ignoring.");
+                    return;
+                }
+                console.log("DEBUG (Page): Grace period expired, hiding toolbar.");
+                dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
+                return;
+            }
 
-  const handleMouseUp = React.useCallback((e: MouseEvent) => {
-    console.log("DEBUG (Page): handleMouseUp triggered.");
+            console.log("DEBUG (Page): Valid selection found.");
+            const range = sel.getRangeAt(0);
+            
+            const pageDiv = (range.startContainer.parentElement as HTMLElement)?.closest('div[data-page-number]');
+            console.log("DEBUG (Page): Found page container:", pageDiv);
+            
+            if (!pageDiv) return;
 
-    if (isDrawing) {
-        dispatch({ type: 'FINISH_DRAWING_SHAPE' });
-    }
-
-    const target = e.target as HTMLElement;
-    if (target.closest('[data-annotation-toolbar]')) {
-        console.log("DEBUG (Page): Clicked on toolbar, ignoring.");
-        return;
-    }
-
-    const selection = window.getSelection();
-    console.log("DEBUG (Page): Selection object:", selection);
-
-    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
-        console.log("DEBUG (Page): No valid selection or selection is collapsed.");
-        const isClickOnAnnotation = target.closest('[data-annotation-object="true"]');
-        if (!isClickOnAnnotation) {
-          console.log("DEBUG (Page): Hiding selection toolbar.");
-          dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
-        }
-        return;
-    }
+            const pageIndex = parseInt(pageDiv.getAttribute('data-page-number')!, 10) - 1;
+            const rect = getSelectionRect(sel);
+            
+            const payload = { show: true, rect, pageIndex };
+            console.log("DEBUG (Page): Dispatching SHOW_SELECTION_TOOLBAR with payload:", payload);
+            dispatch({ type: 'SHOW_SELECTION_TOOLBAR', payload });
+            lastShowRef.current = Date.now();
+        }, 0);
+    }, [dispatch]);
     
-    console.log("DEBUG (Page): Valid selection found. Range count:", selection.rangeCount);
-    const range = selection.getRangeAt(0);
-    console.log("DEBUG (Page): Range object:", range);
-    
-    const pageDiv = (range.startContainer.parentElement as HTMLElement)?.closest('div[data-page-number]');
-    console.log("DEBUG (Page): Found page container:", pageDiv);
-    
-    if (!pageDiv) {
+  React.useEffect(() => {
+    const onDocPointerDown = (ev: PointerEvent) => {
+        const target = ev.target as HTMLElement | null;
+        if (!target) return;
+        if (target.closest('.textLayer') || target.closest('[data-role="selection-toolbar"]')) {
+          return;
+        }
         dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
-        return;
-    }
+      };
+      document.addEventListener('pointerdown', onDocPointerDown, true);
+      return () => document.removeEventListener('pointerdown', onDocPointerDown, true);
+  }, [dispatch]);
 
-    const pageIndex = parseInt(pageDiv.getAttribute('data-page-number')!, 10) - 1;
-    const rect = range.getBoundingClientRect();
-    const payload = { show: true, rect, pageIndex };
-    console.log("DEBUG (Page): Dispatching SHOW_SELECTION_TOOLBAR with payload:", payload);
-    dispatch({ type: 'SHOW_SELECTION_TOOLBAR', payload });
-  }, [isDrawing]);
 
   const handlePageMouseDown = (e: React.MouseEvent<HTMLDivElement>, pageIndex: number) => {
     const isObjectMode = editorMode === 'select' || editorMode === 'pan';
@@ -636,7 +640,7 @@ export default function EditPdfPage() {
               isPdfLoaded={!!pdfDoc}
             />
           )}
-          <div className="flex-1 flex flex-col relative" ref={editorContainerRef} onClick={handleContainerClick}>
+          <div className="flex-1 flex flex-col relative" ref={editorContainerRef}>
             {pdfDoc ? (
               <>
                 <EditorToolbar 
