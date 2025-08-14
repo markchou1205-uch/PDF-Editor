@@ -437,32 +437,43 @@ export default function EditPdfPage() {
   }
 
   const handleMouseUp = (e: MouseEvent) => {
+    console.log("DEBUG: handleMouseUp triggered");
+
     if (isDrawing) {
         dispatch({ type: 'FINISH_DRAWING_SHAPE' });
     }
 
     const selection = window.getSelection();
+    console.log("DEBUG: Selection object:", selection);
+
     if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+        console.log("DEBUG: No valid selection found or selection is collapsed.");
         if (!(e.target as HTMLElement).closest('[data-annotation-toolbar]')) {
+            console.log("DEBUG: Hiding selection toolbar.");
             dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
         }
         return;
     }
-
+    
+    console.log("DEBUG: Valid selection found. Range count:", selection.rangeCount);
     const range = selection.getRangeAt(0);
+    console.log("DEBUG: Range object:", range);
+
     const pageDiv = (range.startContainer.parentElement as HTMLElement)?.closest('div[data-page-number]');
+    console.log("DEBUG: Found page container:", pageDiv);
     
     if (!pageDiv) {
+        console.log("DEBUG: Could not find page container. Hiding toolbar.");
         dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
         return;
     }
 
     const pageIndex = parseInt(pageDiv.getAttribute('data-page-number')!, 10) - 1;
     const rect = range.getBoundingClientRect();
+    console.log(`DEBUG: Dispatching SHOW_SELECTION_TOOLBAR. PageIndex: ${pageIndex}, Rect:`, rect);
 
     dispatch({ type: 'SHOW_SELECTION_TOOLBAR', payload: { show: true, rect, pageIndex } });
-};
-
+  };
 
   const handlePageMouseDown = (e: React.MouseEvent<HTMLDivElement>, pageIndex: number) => {
     const isObjectMode = editorMode === 'select' || editorMode === 'pan';
@@ -782,4 +793,6 @@ export default function EditPdfPage() {
 }
 
     
+
+
 
