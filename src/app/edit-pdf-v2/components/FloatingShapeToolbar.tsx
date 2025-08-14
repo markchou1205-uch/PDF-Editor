@@ -20,7 +20,7 @@ export function FloatingShapeToolbar({ shape, onStyleChange }: FloatingShapeTool
   if (!shape) return null;
 
   return (
-    <div data-floating-shape-toolbar="true" className="absolute top-20 left-1/2 -translate-x-1/2 z-50">
+    <div data-floating-shape-toolbar="true" className="absolute top-4 left-1/2 -translate-x-1/2 z-50">
       <div className="flex items-center justify-center gap-1 rounded-md bg-white text-slate-700 p-1 shadow-lg border">
         
         <div className="flex items-center gap-1">

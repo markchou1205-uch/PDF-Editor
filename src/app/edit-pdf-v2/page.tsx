@@ -68,7 +68,7 @@ type EditorState = {
   isDrawing: boolean;
   selectionToolbar: SelectionToolbarState;
   annotations: Annotation[];
-  isDraggingObject: boolean;
+  isObjectActive: boolean;
 };
 
 type EditorAction =
@@ -103,7 +103,7 @@ type EditorAction =
   | { type: 'HIDE_SELECTION_TOOLBAR' }
   | { type: 'ADD_ANNOTATION'; payload: Annotation }
   | { type: 'DELETE_ANNOTATION'; payload: string }
-  | { type: 'SET_DRAGGING_OBJECT', payload: boolean };
+  | { type: 'SET_OBJECT_ACTIVE', payload: boolean };
 
 
 const initialState: EditorState = {
@@ -128,7 +128,7 @@ const initialState: EditorState = {
   isDrawing: false,
   selectionToolbar: { show: false, rect: null, pageIndex: -1 },
   annotations: [],
-  isDraggingObject: false,
+  isObjectActive: false,
 };
 
 function editorReducer(state: EditorState, action: EditorAction): EditorState {
@@ -173,6 +173,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         activeTextBoxId: null,
         activeShapeId: null,
         activeImageId: null,
+        isObjectActive: false,
         drawingShape: mode === 'shape' && shapeType
           ? {
               id: `shape-preview-${Date.now()}`,
@@ -201,6 +202,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
             activeTextBoxId: newTextBox.id,
             activeShapeId: null,
             activeImageId: null,
+            isObjectActive: true,
             editorMode: 'select',
         };
     }
@@ -208,19 +210,19 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         return { ...state, textBoxes: state.textBoxes.map(tb => tb.id === action.payload.id ? {...tb, ...action.payload.props} : tb) };
     }
     case 'DELETE_TEXTBOX': {
-        return { ...state, textBoxes: state.textBoxes.filter(tb => tb.id !== action.payload), activeTextBoxId: null };
+        return { ...state, textBoxes: state.textBoxes.filter(tb => tb.id !== action.payload), activeTextBoxId: null, isObjectActive: false };
     }
     case 'SET_ACTIVE_TEXTBOX': {
-        return { ...state, activeTextBoxId: action.payload, activeShapeId: null, activeImageId: null, editorMode: 'select' };
+        return { ...state, activeTextBoxId: action.payload, activeShapeId: null, activeImageId: null, isObjectActive: !!action.payload, editorMode: 'select' };
     }
      case 'UPDATE_SHAPE': {
         return { ...state, shapes: state.shapes.map(s => s.id === action.payload.id ? {...s, ...action.payload.props} : s) };
     }
     case 'DELETE_SHAPE': {
-        return { ...state, shapes: state.shapes.filter(s => s.id !== action.payload), activeShapeId: null };
+        return { ...state, shapes: state.shapes.filter(s => s.id !== action.payload), activeShapeId: null, isObjectActive: false };
     }
     case 'SET_ACTIVE_SHAPE': {
-        return { ...state, activeShapeId: action.payload, activeTextBoxId: null, activeImageId: null, editorMode: 'select' };
+        return { ...state, activeShapeId: action.payload, activeTextBoxId: null, activeImageId: null, isObjectActive: !!action.payload, editorMode: 'select' };
     }
     case 'SET_PENDING_IMAGE': {
         return { ...state, pendingImage: action.payload };
@@ -243,6 +245,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
             activeImageId: newImage.id,
             activeShapeId: null,
             activeTextBoxId: null,
+            isObjectActive: true,
             editorMode: 'select',
             pendingImage: null,
         };
@@ -251,13 +254,13 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         return { ...state, images: state.images.map(img => img.id === action.payload.id ? {...img, ...action.payload.props} : img) };
     }
     case 'DELETE_IMAGE': {
-        return { ...state, images: state.images.filter(img => img.id !== action.payload), activeImageId: null };
+        return { ...state, images: state.images.filter(img => img.id !== action.payload), activeImageId: null, isObjectActive: false };
     }
     case 'SET_ACTIVE_IMAGE': {
-        return { ...state, activeImageId: action.payload, activeShapeId: null, activeTextBoxId: null, editorMode: 'select' };
+        return { ...state, activeImageId: action.payload, activeShapeId: null, activeTextBoxId: null, isObjectActive: !!action.payload, editorMode: 'select' };
     }
      case 'DESELECT_ALL': {
-        return { ...state, activeTextBoxId: null, activeShapeId: null, activeImageId: null };
+        return { ...state, activeTextBoxId: null, activeShapeId: null, activeImageId: null, isObjectActive: false };
     }
      case 'START_DRAWING_SHAPE': {
       if (!state.drawingShape) return state;
@@ -315,6 +318,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
             ...state,
             shapes: [...state.shapes, newShape],
             activeShapeId: newShape.id,
+            isObjectActive: true,
             drawingShape: null,
             editorMode: 'select',
             isDrawing: false,
@@ -337,8 +341,8 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
       return { ...state, annotations: [...state.annotations, action.payload] };
     case 'DELETE_ANNOTATION':
       return { ...state, annotations: state.annotations.filter(a => a.id !== action.payload) };
-    case 'SET_DRAGGING_OBJECT':
-        return { ...state, isDraggingObject: action.payload };
+    case 'SET_OBJECT_ACTIVE':
+        return { ...state, isObjectActive: action.payload };
     default:
       return state;
   }
@@ -374,7 +378,7 @@ export default function EditPdfPage() {
   const {
     pdfDoc, pageInfos, pageProxies, activePageIndex, scale, isLoading, fileName, viewMode,
     selectedPages, editorMode, textBoxes, activeTextBoxId, shapes, activeShapeId, drawingShape,
-    images, activeImageId, pendingImage, isDrawing, selectionToolbar, annotations, isDraggingObject
+    images, activeImageId, pendingImage, isDrawing, selectionToolbar, annotations, isObjectActive
   } = state;
 
   const lastShowRef = React.useRef(0);
@@ -457,7 +461,7 @@ export default function EditPdfPage() {
         if (isDrawing) {
             dispatch({ type: 'FINISH_DRAWING_SHAPE' });
         }
-        dispatch({ type: 'SET_DRAGGING_OBJECT', payload: false });
+        dispatch({ type: 'SET_OBJECT_ACTIVE', payload: false });
 
         setTimeout(() => {
             const sel = window.getSelection();
@@ -504,7 +508,7 @@ export default function EditPdfPage() {
     let target = e.target as HTMLElement | null;
     while (target && target !== e.currentTarget) {
         if (target.dataset.draggableImage || target.dataset.draggableShape || target.dataset.draggableTextbox) {
-            dispatch({ type: 'SET_DRAGGING_OBJECT', payload: true });
+            dispatch({ type: 'SET_OBJECT_ACTIVE', payload: true });
             return; 
         }
         target = target.parentElement;
@@ -702,7 +706,7 @@ export default function EditPdfPage() {
                                     onAction={handleAddAnnotation}
                                 />
                             )}
-                             <div className="absolute top-20 left-1/2 -translate-x-1/2 z-50">
+                             <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50">
                                 {activeTextBox && (
                                     <FloatingToolbar
                                         textBox={activeTextBox}
@@ -743,7 +747,7 @@ export default function EditPdfPage() {
                                             scale,
                                             rotation: pageInfo.rotation,
                                         }}
-                                        textLayerClassName={isDraggingObject ? "text-layer-suppressed" : ""}
+                                        textLayerClassName={isObjectActive ? "text-layer-suppressed" : ""}
                                     >
                                         <div className="annotationLayer">
                                             {annotations.filter(a => a.pageIndex === index).map(a => (
