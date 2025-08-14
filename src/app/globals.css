@@ -82,13 +82,13 @@
   z-index: 10;
 }
 .textLayer { 
-  z-index: 20;
+  z-index: 30;
   pointer-events: auto !important;
   user-select: text !important;
   color: transparent;
 }
 .annotationLayer {
-    z-index: 30;
+    z-index: 20;
     pointer-events: none;
 }
 .annotationLayer > * {
