@@ -27,30 +27,42 @@ const ACTIONS: Annotation['type'][] = ['highlight', 'redact', 'underline', 'stri
 export function FloatingAnnotationToolbar({ containerRef, selectionRect, onAction }: FloatingAnnotationToolbarProps) {
     const [style, setStyle] = React.useState<React.CSSProperties>({});
     
+    console.log('DEBUG (Toolbar): Rendering. Received selectionRect:', selectionRect);
+    
     React.useLayoutEffect(() => {
+        console.log('DEBUG (Toolbar): useLayoutEffect triggered.');
         if (!selectionRect || !containerRef.current) {
+            console.log('DEBUG (Toolbar): Hiding, no selectionRect or containerRef.');
             setStyle({ display: 'none' });
             return;
         };
         
         const containerBoundingRect = containerRef.current.getBoundingClientRect();
         
-        // Calculate position relative to the container
         const top = selectionRect.top - containerBoundingRect.top - 40; // 40px offset above selection
         const left = selectionRect.left - containerBoundingRect.left + selectionRect.width / 2;
-        
-        setStyle({
+
+        const newStyle: React.CSSProperties = {
             position: 'absolute',
             top: `${top}px`,
             left: `${left}px`,
             transform: 'translateX(-50%)',
             zIndex: 50,
             display: 'block',
-        });
+        };
+
+        console.log('DEBUG (Toolbar): containerRef Rect:', containerBoundingRect);
+        console.log('DEBUG (Toolbar): selectionRect:', selectionRect);
+        console.log('DEBUG (Toolbar): Calculated Style:', newStyle);
+        
+        setStyle(newStyle);
         
     }, [selectionRect, containerRef]);
     
-    if (!selectionRect) return null;
+    if (!selectionRect) {
+        console.log('DEBUG (Toolbar): Not rendering, selectionRect is null.');
+        return null;
+    }
 
     return (
         <div data-annotation-toolbar="true" style={style}>
