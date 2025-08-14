@@ -635,6 +635,38 @@ export default function EditPdfPage() {
                             className="absolute inset-0 overflow-auto bg-secondary p-4 md:p-8"
                             style={{ overscrollBehavior: 'contain' }}
                         >
+                             {selectionToolbar.show && selectionToolbar.rect && (
+                                <FloatingAnnotationToolbar
+                                    containerRef={editorContainerRef}
+                                    selectionRect={selectionToolbar.rect}
+                                    onAction={handleAddAnnotation}
+                                />
+                            )}
+                            <div className="absolute top-0 left-1/2 -translate-x-1/2 z-40">
+                                {activeTextBox && (
+                                    <FloatingToolbar
+                                        textBox={activeTextBox}
+                                        onStyleChange={() => {
+                                            if (!activeTextBoxId || !editorRef.current) return;
+                                            const newContent = editorRef.current.innerHTML;
+                                            dispatch({ type: 'UPDATE_TEXTBOX', payload: { id: activeTextBoxId, props: { content: newContent } } });
+                                        }}
+                                        editorRef={editorRef}
+                                    />
+                                )}
+                                {activeShape && (
+                                    <FloatingShapeToolbar
+                                        shape={activeShape}
+                                        onStyleChange={(newStyles) => dispatch({ type: 'UPDATE_SHAPE', payload: { id: activeShape.id, props: newStyles } })}
+                                    />
+                                )}
+                                {activeImage && (
+                                    <FloatingImageToolbar
+                                        image={activeImage}
+                                        onUpdate={(props) => dispatch({ type: 'UPDATE_IMAGE', payload: { id: activeImage.id, props } })}
+                                    />
+                                )}
+                            </div>
                             <div 
                                 className="flex flex-col items-center gap-4"
                                 style={{cursor: getCursor()}}
@@ -715,38 +747,6 @@ export default function EditPdfPage() {
                             onTogglePageSelection={(index) => dispatch({ type: 'TOGGLE_PAGE_SELECTION', payload: index })}
                         />
                     )}
-                    {selectionToolbar.show && selectionToolbar.rect && (
-                        <FloatingAnnotationToolbar
-                            containerRef={editorContainerRef}
-                            selectionRect={selectionToolbar.rect}
-                            onAction={handleAddAnnotation}
-                        />
-                    )}
-                    <div className="absolute top-0 left-1/2 -translate-x-1/2 z-40">
-                      {activeTextBox && (
-                          <FloatingToolbar
-                              textBox={activeTextBox}
-                              onStyleChange={() => {
-                                  if (!activeTextBoxId || !editorRef.current) return;
-                                  const newContent = editorRef.current.innerHTML;
-                                  dispatch({ type: 'UPDATE_TEXTBOX', payload: { id: activeTextBoxId, props: { content: newContent } } });
-                              }}
-                              editorRef={editorRef}
-                          />
-                      )}
-                      {activeShape && (
-                          <FloatingShapeToolbar
-                              shape={activeShape}
-                              onStyleChange={(newStyles) => dispatch({ type: 'UPDATE_SHAPE', payload: { id: activeShape.id, props: newStyles } })}
-                          />
-                      )}
-                      {activeImage && (
-                          <FloatingImageToolbar
-                              image={activeImage}
-                              onUpdate={(props) => dispatch({ type: 'UPDATE_IMAGE', payload: { id: activeImage.id, props } })}
-                          />
-                      )}
-                    </div>
                 </div>
 
                  <PaginationControls
@@ -782,5 +782,3 @@ export default function EditPdfPage() {
     </div>
   );
 }
-
-    
