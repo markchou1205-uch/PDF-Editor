@@ -68,6 +68,7 @@ export function FloatingAnnotationToolbar({ containerRef, selectionRect, onActio
             style={style} 
             onPointerDown={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
+            onMouseUp={(e) => e.stopPropagation()}
         >
             <div className="flex items-center justify-center gap-1 rounded-md bg-white text-slate-700 p-1 shadow-lg border">
                 {ACTIONS.map(type => (

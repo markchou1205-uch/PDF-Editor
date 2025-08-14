@@ -336,7 +336,6 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
   }
 }
 
-const lastShowRef = React.useRef(0);
 const GRACE_MS = 150;
 
 function getSelectionRect(sel: Selection): DOMRect | null {
@@ -368,7 +367,7 @@ export default function EditPdfPage() {
   
   console.log("DEBUG (Page): Rendering. selectionToolbar state:", state.selectionToolbar);
 
-
+  const lastShowRef = React.useRef(0);
   const [visiblePages, setVisiblePages] = React.useState<Record<number, boolean>>({});
 
   const editorRef = React.useRef<HTMLDivElement>(null);
@@ -449,12 +448,11 @@ export default function EditPdfPage() {
         setTimeout(() => {
             const sel = window.getSelection();
             if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
-                console.log("DEBUG (Page): No selection or collapsed, checking grace period.");
-                if (Date.now() - lastShowRef.current < GRACE_MS) {
-                    console.log("DEBUG (Page): Grace period active, ignoring.");
+                 if (Date.now() - lastShowRef.current < GRACE_MS) {
+                    console.log("DEBUG (Page): Grace period active, ignoring hide.");
                     return;
                 }
-                console.log("DEBUG (Page): Grace period expired, hiding toolbar.");
+                console.log("DEBUG (Page): No selection or collapsed, hiding toolbar.");
                 dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
                 return;
             }
@@ -695,6 +693,7 @@ export default function EditPdfPage() {
                             <div 
                                 className="flex flex-col items-center gap-4"
                                 style={{cursor: getCursor()}}
+                                onMouseUp={(e) => isDrawing && dispatch({ type: 'FINISH_DRAWING_SHAPE' })}
                                 onMouseMove={handlePageMouseMove}
                             >
                             {pageInfos.map((pageInfo, index) => {
