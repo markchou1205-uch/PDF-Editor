@@ -350,8 +350,6 @@ export default function EditPdfPage() {
   const editorContainerRef = React.useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
-  console.log('DEBUG (Page): Rendering. selectionToolbar state:', selectionToolbar);
-
   const handleFileSelect = async (file: File | null) => {
     if (!file) return;
     if (file.type !== "application/pdf") {
@@ -442,38 +440,33 @@ export default function EditPdfPage() {
   }
 
   const handleMouseUp = (e: MouseEvent) => {
-    console.log("DEBUG (Page): handleMouseUp triggered.");
     if (isDrawing) {
         dispatch({ type: 'FINISH_DRAWING_SHAPE' });
     }
 
-    const selection = window.getSelection();
+    const target = e.target as HTMLElement;
+    if (target.closest('[data-annotation-toolbar]')) {
+        return;
+    }
 
+    const selection = window.getSelection();
     if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
-        if (!(e.target as HTMLElement).closest('[data-annotation-toolbar]')) {
-             console.log("DEBUG (Page): No selection or collapsed, hiding toolbar.");
-            dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
-        }
+        dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
         return;
     }
     
-    console.log("DEBUG (Page): Valid selection found.");
     const range = selection.getRangeAt(0);
     const pageDiv = (range.startContainer.parentElement as HTMLElement)?.closest('div[data-page-number]');
     
     if (!pageDiv) {
-        console.log("DEBUG (Page): Selection exists, but couldn't find page container. Hiding toolbar.");
         dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
         return;
     }
-    console.log("DEBUG (Page): Found page container:", pageDiv);
 
     const pageIndex = parseInt(pageDiv.getAttribute('data-page-number')!, 10) - 1;
     const rect = range.getBoundingClientRect();
 
-    const payload = { show: true, rect, pageIndex };
-    console.log("DEBUG (Page): Dispatching SHOW_SELECTION_TOOLBAR with payload:", payload);
-    dispatch({ type: 'SHOW_SELECTION_TOOLBAR', payload });
+    dispatch({ type: 'SHOW_SELECTION_TOOLBAR', payload: { show: true, rect, pageIndex } });
   };
 
   const handlePageMouseDown = (e: React.MouseEvent<HTMLDivElement>, pageIndex: number) => {
@@ -644,7 +637,6 @@ export default function EditPdfPage() {
                             className="absolute inset-0 overflow-auto bg-secondary p-4 md:p-8"
                             style={{ overscrollBehavior: 'contain' }}
                         >
-                            {console.log("DEBUG (Page): Rendering FloatingAnnotationToolbar. Props:", { refExists: !!editorContainerRef.current, rect: selectionToolbar.rect })}
                             {selectionToolbar.show && selectionToolbar.rect && (
                                 <FloatingAnnotationToolbar
                                     containerRef={editorContainerRef}

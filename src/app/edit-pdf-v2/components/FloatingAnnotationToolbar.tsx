@@ -27,12 +27,8 @@ const ACTIONS: Annotation['type'][] = ['highlight', 'redact', 'underline', 'stri
 export function FloatingAnnotationToolbar({ containerRef, selectionRect, onAction }: FloatingAnnotationToolbarProps) {
     const [style, setStyle] = React.useState<React.CSSProperties>({});
     
-    console.log('DEBUG (Toolbar): Rendering. Received selectionRect:', selectionRect);
-    
     React.useLayoutEffect(() => {
-        console.log('DEBUG (Toolbar): useLayoutEffect triggered.');
         if (!selectionRect || !containerRef.current) {
-            console.log('DEBUG (Toolbar): Hiding, no selectionRect or containerRef.');
             setStyle({ display: 'none' });
             return;
         };
@@ -50,22 +46,17 @@ export function FloatingAnnotationToolbar({ containerRef, selectionRect, onActio
             zIndex: 50,
             display: 'block',
         };
-
-        console.log('DEBUG (Toolbar): containerRef Rect:', containerBoundingRect);
-        console.log('DEBUG (Toolbar): selectionRect:', selectionRect);
-        console.log('DEBUG (Toolbar): Calculated Style:', newStyle);
         
         setStyle(newStyle);
         
     }, [selectionRect, containerRef]);
     
     if (!selectionRect) {
-        console.log('DEBUG (Toolbar): Not rendering, selectionRect is null.');
         return null;
     }
 
     return (
-        <div data-annotation-toolbar="true" style={style}>
+        <div data-annotation-toolbar="true" style={style} onMouseUp={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-center gap-1 rounded-md bg-white text-slate-700 p-1 shadow-lg border">
                 {ACTIONS.map(type => (
                     <Button
