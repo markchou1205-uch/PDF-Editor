@@ -437,40 +437,30 @@ export default function EditPdfPage() {
   }
 
   const handleMouseUp = (e: MouseEvent) => {
-    console.log("DEBUG: handleMouseUp triggered");
-
     if (isDrawing) {
         dispatch({ type: 'FINISH_DRAWING_SHAPE' });
     }
 
     const selection = window.getSelection();
-    console.log("DEBUG: Selection object:", selection);
 
     if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
-        console.log("DEBUG: No valid selection found or selection is collapsed.");
         if (!(e.target as HTMLElement).closest('[data-annotation-toolbar]')) {
-            console.log("DEBUG: Hiding selection toolbar.");
             dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
         }
         return;
     }
     
-    console.log("DEBUG: Valid selection found. Range count:", selection.rangeCount);
     const range = selection.getRangeAt(0);
-    console.log("DEBUG: Range object:", range);
 
     const pageDiv = (range.startContainer.parentElement as HTMLElement)?.closest('div[data-page-number]');
-    console.log("DEBUG: Found page container:", pageDiv);
     
     if (!pageDiv) {
-        console.log("DEBUG: Could not find page container. Hiding toolbar.");
         dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
         return;
     }
 
     const pageIndex = parseInt(pageDiv.getAttribute('data-page-number')!, 10) - 1;
     const rect = range.getBoundingClientRect();
-    console.log(`DEBUG: Dispatching SHOW_SELECTION_TOOLBAR. PageIndex: ${pageIndex}, Rect:`, rect);
 
     dispatch({ type: 'SHOW_SELECTION_TOOLBAR', payload: { show: true, rect, pageIndex } });
   };
@@ -637,10 +627,9 @@ export default function EditPdfPage() {
                     onImageSelect={handleImageSelect}
                 />
                 
-                <div className="flex-1 relative">
+                <div className="flex-1 relative" ref={mainContainerRef}>
                     {viewMode === 'editor' ? (
                         <div 
-                            ref={mainContainerRef} 
                             className="absolute inset-0 overflow-auto bg-secondary p-4 md:p-8"
                             style={{ overscrollBehavior: 'contain' }}
                         >
@@ -724,6 +713,13 @@ export default function EditPdfPage() {
                             onTogglePageSelection={(index) => dispatch({ type: 'TOGGLE_PAGE_SELECTION', payload: index })}
                         />
                     )}
+                    {selectionToolbar.show && selectionToolbar.rect && mainContainerRef.current && (
+                        <FloatingAnnotationToolbar
+                            containerRef={mainContainerRef}
+                            selectionRect={selectionToolbar.rect}
+                            onAction={handleAddAnnotation}
+                        />
+                    )}
                     <div className="absolute top-0 left-1/2 -translate-x-1/2 z-40">
                       {activeTextBox && (
                           <FloatingToolbar
@@ -749,13 +745,6 @@ export default function EditPdfPage() {
                           />
                       )}
                     </div>
-                     {selectionToolbar.show && selectionToolbar.rect && mainContainerRef.current && (
-                        <FloatingAnnotationToolbar
-                            containerRef={mainContainerRef}
-                            selectionRect={selectionToolbar.rect}
-                            onAction={handleAddAnnotation}
-                        />
-                    )}
                 </div>
 
                  <PaginationControls
@@ -791,8 +780,3 @@ export default function EditPdfPage() {
     </div>
   );
 }
-
-    
-
-
-
