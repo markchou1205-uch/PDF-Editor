@@ -25,6 +25,8 @@ import { PdfPageView } from "./hooks/usePdfPage";
 import { FloatingAnnotationToolbar } from "./components/FloatingAnnotationToolbar";
 import { AnnotationObject } from "./components/AnnotationObject";
 import { useCallback } from "react";
+import { cn } from "@/lib/utils";
+
 
 if (typeof window !== "undefined") {
     pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
@@ -66,6 +68,7 @@ type EditorState = {
   isDrawing: boolean;
   selectionToolbar: SelectionToolbarState;
   annotations: Annotation[];
+  isDraggingObject: boolean;
 };
 
 type EditorAction =
@@ -99,7 +102,8 @@ type EditorAction =
   | { type: 'SHOW_SELECTION_TOOLBAR'; payload: SelectionToolbarState }
   | { type: 'HIDE_SELECTION_TOOLBAR' }
   | { type: 'ADD_ANNOTATION'; payload: Annotation }
-  | { type: 'DELETE_ANNOTATION'; payload: string };
+  | { type: 'DELETE_ANNOTATION'; payload: string }
+  | { type: 'SET_DRAGGING_OBJECT', payload: boolean };
 
 
 const initialState: EditorState = {
@@ -124,6 +128,7 @@ const initialState: EditorState = {
   isDrawing: false,
   selectionToolbar: { show: false, rect: null, pageIndex: -1 },
   annotations: [],
+  isDraggingObject: false,
 };
 
 function editorReducer(state: EditorState, action: EditorAction): EditorState {
@@ -332,6 +337,8 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
       return { ...state, annotations: [...state.annotations, action.payload] };
     case 'DELETE_ANNOTATION':
       return { ...state, annotations: state.annotations.filter(a => a.id !== action.payload) };
+    case 'SET_DRAGGING_OBJECT':
+        return { ...state, isDraggingObject: action.payload };
     default:
       return state;
   }
@@ -340,22 +347,26 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
 const GRACE_MS = 150;
 
 function getSelectionRect(sel: Selection): DOMRect | null {
-  if (!sel.rangeCount) return null;
-  const r = sel.getRangeAt(0);
-  const rects = Array.from(r.getClientRects());
-  if (!rects.length) return r.getBoundingClientRect() || null;
-  
-  const initialRect = rects[0];
-  const unionRect = rects.reduce((acc, t) => {
-    const left = Math.min(acc.left, t.left);
-    const top = Math.min(acc.top, t.top);
-    const right = Math.max(acc.right, t.right);
-    const bottom = Math.max(acc.bottom, t.bottom);
-    return new DOMRect(left, top, right - left, bottom - top);
-  }, initialRect);
-  
-  return unionRect;
-}
+    if (!sel.rangeCount) return null;
+    const r = sel.getRangeAt(0);
+    const rects = Array.from(r.getClientRects());
+    if (!rects.length) return r.getBoundingClientRect() || null;
+    
+    const initialRect = rects[0];
+    const unionRect = rects.reduce((acc, t) => {
+      const left = Math.min(acc.left, t.left);
+      const top = Math.min(acc.top, t.top);
+      const right = Math.max(acc.right, t.right);
+      const bottom = Math.max(acc.bottom, t.bottom);
+      return new DOMRect(left, top, right - left, bottom - top);
+    }, initialRect);
+    
+    // Create a new DOMRect from the plain object for unionRect
+    const finalRect = new DOMRect(unionRect.x, unionRect.y, unionRect.width, unionRect.height);
+    // This is a bit of a hack, but it works for passing the union rect to the annotation
+    (finalRect as any).unionRect = { x: unionRect.x, y: unionRect.y, width: unionRect.width, height: unionRect.height };
+    return finalRect;
+  }
 
 
 export default function EditPdfPage() {
@@ -363,7 +374,7 @@ export default function EditPdfPage() {
   const {
     pdfDoc, pageInfos, pageProxies, activePageIndex, scale, isLoading, fileName, viewMode,
     selectedPages, editorMode, textBoxes, activeTextBoxId, shapes, activeShapeId, drawingShape,
-    images, activeImageId, pendingImage, isDrawing, selectionToolbar, annotations
+    images, activeImageId, pendingImage, isDrawing, selectionToolbar, annotations, isDraggingObject
   } = state;
 
   const lastShowRef = React.useRef(0);
@@ -443,6 +454,11 @@ export default function EditPdfPage() {
   }
 
     const handleMouseUp = useCallback((e: MouseEvent) => {
+        if (isDrawing) {
+            dispatch({ type: 'FINISH_DRAWING_SHAPE' });
+        }
+        dispatch({ type: 'SET_DRAGGING_OBJECT', payload: false });
+
         setTimeout(() => {
             const sel = window.getSelection();
             if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
@@ -464,7 +480,7 @@ export default function EditPdfPage() {
             dispatch({ type: 'SHOW_SELECTION_TOOLBAR', payload });
             lastShowRef.current = Date.now();
         }, 0);
-    }, [dispatch]);
+    }, [dispatch, isDrawing]);
     
   React.useEffect(() => {
     const onDocPointerDown = (ev: PointerEvent) => {
@@ -476,11 +492,24 @@ export default function EditPdfPage() {
         dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
       };
       document.addEventListener('pointerdown', onDocPointerDown, true);
-      return () => document.removeEventListener('pointerdown', onDocPointerDown, true);
-  }, [dispatch]);
+      document.addEventListener('mouseup', handleMouseUp);
+      return () => {
+        document.removeEventListener('pointerdown', onDocPointerDown, true);
+        document.removeEventListener('mouseup', handleMouseUp);
+      }
+  }, [dispatch, handleMouseUp]);
 
 
   const handlePageMouseDown = (e: React.MouseEvent<HTMLDivElement>, pageIndex: number) => {
+    let target = e.target as HTMLElement | null;
+    while (target && target !== e.currentTarget) {
+        if (target.dataset.draggableImage || target.dataset.draggableShape || target.dataset.draggableTextbox) {
+            dispatch({ type: 'SET_DRAGGING_OBJECT', payload: true });
+            return; 
+        }
+        target = target.parentElement;
+    }
+    
     const isObjectMode = editorMode === 'select' || editorMode === 'pan';
     if(isObjectMode) return;
 
@@ -554,13 +583,6 @@ export default function EditPdfPage() {
         return () => obs.disconnect();
     }, [pageInfos.length, pageProxies]);
 
-    React.useEffect(() => {
-        document.addEventListener('mouseup', handleMouseUp);
-        return () => {
-            document.removeEventListener('mouseup', handleMouseUp);
-        };
-    }, [handleMouseUp]);
-
 
     const handleAddAnnotation = (type: Annotation['type']) => {
         const selection = window.getSelection();
@@ -578,6 +600,7 @@ export default function EditPdfPage() {
         if (type === 'encircle') {
             const unionRect = getSelectionRect(selection);
             if (!unionRect) return;
+
             const newAnnotation: Annotation = {
                 id: `anno-${Date.now()}`,
                 pageIndex,
@@ -587,6 +610,12 @@ export default function EditPdfPage() {
                     y: (unionRect.y - pageRect.top) / scale,
                     width: unionRect.width / scale,
                     height: unionRect.height / scale,
+                    unionRect: {
+                        x: (unionRect.x - pageRect.left) / scale,
+                        y: (unionRect.y - pageRect.top) / scale,
+                        width: unionRect.width / scale,
+                        height: unionRect.height / scale
+                    }
                 }
             };
             dispatch({ type: 'ADD_ANNOTATION', payload: newAnnotation });
@@ -673,7 +702,7 @@ export default function EditPdfPage() {
                                     onAction={handleAddAnnotation}
                                 />
                             )}
-                             <div className="absolute top-20 left-1/2 -translate-x-1/2 z-40">
+                             <div className="absolute top-20 left-1/2 -translate-x-1/2 z-50">
                                 {activeTextBox && (
                                     <FloatingToolbar
                                         textBox={activeTextBox}
@@ -701,7 +730,6 @@ export default function EditPdfPage() {
                             <div 
                                 className="flex flex-col items-center gap-4"
                                 style={{cursor: getCursor()}}
-                                onMouseUp={(e) => isDrawing && dispatch({ type: 'FINISH_DRAWING_SHAPE' })}
                                 onMouseMove={handlePageMouseMove}
                             >
                             {pageInfos.map((pageInfo, index) => {
@@ -715,6 +743,7 @@ export default function EditPdfPage() {
                                             scale,
                                             rotation: pageInfo.rotation,
                                         }}
+                                        textLayerClassName={isDraggingObject ? "text-layer-suppressed" : ""}
                                     >
                                         <div className="annotationLayer">
                                             {annotations.filter(a => a.pageIndex === index).map(a => (

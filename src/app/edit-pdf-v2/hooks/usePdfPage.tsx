@@ -34,7 +34,8 @@ function syncPageFrameSize(el: HTMLElement, vp: {width:number, height:number, ro
 export function usePdfPage(
   page: PDFPageProxy | null,
   pageRef: React.RefObject<HTMLDivElement>,
-  options: UsePdfPageOpts = {}
+  options: UsePdfPageOpts = {},
+  textLayerClassName?: string
 ) {
   const {
     enabled = true,
@@ -152,8 +153,9 @@ export function PdfPageView(props: {
   className?: string;
   options?: Omit<UsePdfPageOpts, 'enabled'>;
   children?: React.ReactNode;
+  textLayerClassName?: string;
 }) {
-  const { page, enabled = true, className, options, children } = props;
+  const { page, enabled = true, className, options, children, textLayerClassName } = props;
   const pageRef = useRef<HTMLDivElement | null>(null);
   
   const { status, canvasRef, textRef, layerGroupRef } = usePdfPage(page, pageRef, {
@@ -175,7 +177,7 @@ export function PdfPageView(props: {
           {children}
         </div>
         <canvas ref={canvasRef} className="canvasLayer" />
-        <div ref={textRef} className="textLayer" />
+        <div ref={textRef} className={cn("textLayer", textLayerClassName)} />
       </div>
     </div>
   );

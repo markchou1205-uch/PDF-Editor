@@ -84,7 +84,6 @@
 .textLayer { 
   z-index: 20;
   color: transparent;
-  pointer-events: none; /* Allow clicks to pass through to annotation layer */
   user-select: text !important;
 }
 .annotationLayer {
@@ -127,5 +126,7 @@
   height: auto !important;
 }
 
-
+.text-layer-suppressed {
+  pointer-events: none;
+}
     
