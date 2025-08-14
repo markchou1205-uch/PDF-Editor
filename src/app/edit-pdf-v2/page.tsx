@@ -347,7 +347,7 @@ export default function EditPdfPage() {
   const [visiblePages, setVisiblePages] = React.useState<Record<number, boolean>>({});
 
   const editorRef = React.useRef<HTMLDivElement>(null);
-  const mainContainerRef = React.useRef<HTMLDivElement>(null);
+  const editorContainerRef = React.useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
   const handleFileSelect = async (file: File | null) => {
@@ -408,11 +408,14 @@ export default function EditPdfPage() {
 
   const scrollToPage = (index: number) => {
      const pageElement = document.querySelector(`[data-page-number="${index + 1}"]`);
-    if (pageElement && mainContainerRef.current) {
-        mainContainerRef.current.scrollTo({
-            top: (pageElement as HTMLElement).offsetTop - mainContainerRef.current.offsetTop - 20,
-            behavior: 'smooth'
-        });
+    if (pageElement && editorContainerRef.current) {
+        const scrollableContainer = editorContainerRef.current.querySelector('.absolute.inset-0.overflow-auto');
+        if (scrollableContainer) {
+            scrollableContainer.scrollTo({
+                top: (pageElement as HTMLElement).offsetTop - 20,
+                behavior: 'smooth'
+            });
+        }
     }
   }
 
@@ -451,7 +454,6 @@ export default function EditPdfPage() {
     }
     
     const range = selection.getRangeAt(0);
-
     const pageDiv = (range.startContainer.parentElement as HTMLElement)?.closest('div[data-page-number]');
     
     if (!pageDiv) {
@@ -519,7 +521,7 @@ export default function EditPdfPage() {
   };
   
     React.useEffect(() => {
-        const root = mainContainerRef.current;
+        const root = editorContainerRef.current?.querySelector('.absolute.inset-0.overflow-auto');
         if (!root || pageInfos.length === 0) return;
         const obs = new IntersectionObserver(
             (entries) => {
@@ -614,7 +616,7 @@ export default function EditPdfPage() {
               isPdfLoaded={!!pdfDoc}
             />
           )}
-          <div className="flex-1 flex flex-col relative" onClick={handleContainerClick}>
+          <div className="flex-1 flex flex-col relative" ref={editorContainerRef} onClick={handleContainerClick}>
             {pdfDoc ? (
               <>
                 <EditorToolbar 
@@ -627,7 +629,7 @@ export default function EditPdfPage() {
                     onImageSelect={handleImageSelect}
                 />
                 
-                <div className="flex-1 relative" ref={mainContainerRef}>
+                <div className="flex-1 relative">
                     {viewMode === 'editor' ? (
                         <div 
                             className="absolute inset-0 overflow-auto bg-secondary p-4 md:p-8"
@@ -713,9 +715,9 @@ export default function EditPdfPage() {
                             onTogglePageSelection={(index) => dispatch({ type: 'TOGGLE_PAGE_SELECTION', payload: index })}
                         />
                     )}
-                    {selectionToolbar.show && selectionToolbar.rect && mainContainerRef.current && (
+                    {selectionToolbar.show && selectionToolbar.rect && (
                         <FloatingAnnotationToolbar
-                            containerRef={mainContainerRef}
+                            containerRef={editorContainerRef}
                             selectionRect={selectionToolbar.rect}
                             onAction={handleAddAnnotation}
                         />
@@ -780,3 +782,5 @@ export default function EditPdfPage() {
     </div>
   );
 }
+
+    
