@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -161,7 +160,6 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         return { ...state, pageInfos: newPageInfos };
     }
     case 'SET_PAGE_PROXIES':
-        console.log("Setting page proxies:", action.payload);
         return { ...state, pageProxies: action.payload };
     case 'SET_EDITOR_MODE': {
       const { mode, shapeType } = action.payload;
@@ -368,10 +366,6 @@ export default function EditPdfPage() {
     images, activeImageId, pendingImage, isDrawing, selectionToolbar, annotations
   } = state;
 
-  const [visiblePages, setVisiblePages] = React.useState<Record<number, boolean>>({});
-  console.log("Current visible pages state:", visiblePages);
-
-
   const editorRef = React.useRef<HTMLDivElement>(null);
   const mainContainerRef = React.useRef<HTMLDivElement>(null);
   const { toast } = useToast();
@@ -513,29 +507,6 @@ export default function EditPdfPage() {
     if (e.target) e.target.value = ""; 
   };
   
-    React.useEffect(() => {
-        const root = mainContainerRef.current;
-        if (!root || pageInfos.length === 0) return;
-        const obs = new IntersectionObserver(
-            (entries) => {
-                console.log("IntersectionObserver entries:", entries);
-                setVisiblePages(prev => {
-                    const next = { ...prev };
-                    for (const e of entries) {
-                        const idx = Number((e.target as HTMLElement).dataset.pageNumber) - 1;
-                        if (!Number.isNaN(idx)) next[idx] = e.isIntersecting;
-                    }
-                    return next;
-                });
-            },
-            { root, rootMargin: "200% 0px", threshold: 0 }
-        );
-        const nodes = root.querySelectorAll<HTMLElement>("[data-page-number]");
-        nodes.forEach(n => obs.observe(n));
-        return () => obs.disconnect();
-    }, [pageInfos.length, pageProxies]);
-
-
     const handleAddAnnotation = (type: Annotation['type']) => {
         const selection = window.getSelection();
         if (!selection || selection.rangeCount === 0) return;
@@ -728,15 +699,13 @@ export default function EditPdfPage() {
                                 style={{cursor: getCursor()}}
                                 onMouseMove={handlePageMouseMove}
                             >
-                            {pageInfos.map((pageInfo, index) => {
-                                console.log(`Rendering page ${index + 1}: enabled=${!!visiblePages[index]}, proxy=${!!pageProxies.get(index)}`);
-                                return (
+                            {pageInfos.map((pageInfo, index) => (
                                 <PdfPageView
                                     key={`${pageInfo.pageNumber}-${pageInfo.rotation}`}
                                     data-page-number={pageInfo.pageNumber}
                                     onMouseDown={(e: React.MouseEvent<HTMLDivElement>) => handlePageMouseDown(e, index)}
                                     page={pageProxies.get(index) ?? null}
-                                    enabled={!!visiblePages[index]}
+                                    enabled={true}
                                     options={{
                                         scale,
                                         rotation: pageInfo.rotation,
@@ -790,7 +759,7 @@ export default function EditPdfPage() {
                                         ))}
                                     </div>
                                 </PdfPageView>
-                            )})}
+                            ))}
                             </div>
                         </div>
                     ) : (
@@ -839,4 +808,3 @@ export default function EditPdfPage() {
     </div>
   );
 }
-

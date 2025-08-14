@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -159,9 +158,6 @@ export function PdfPageView(props: {
   const { page, enabled = true, className, options, children, textLayerClassName, ...rest } = props;
   const pageRef = useRef<HTMLDivElement | null>(null);
   
-  console.log(`PdfPageView rendering for page ${page?.pageNumber}: enabled=${enabled}, page proxy exists=${!!page}`);
-
-  
   const { status, canvasRef, textRef, layerGroupRef } = usePdfPage(page, pageRef, {
     enabled,
     ...options,
@@ -178,11 +174,9 @@ export function PdfPageView(props: {
         ref={layerGroupRef}
         className="layer-group"
       >
-        <div className="annotationLayer">
-          {children}
-        </div>
         <canvas ref={canvasRef} className="canvasLayer" />
         <div ref={textRef} className={cn("textLayer", textLayerClassName)} />
+        {children}
       </div>
     </div>
   );
