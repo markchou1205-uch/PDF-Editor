@@ -161,6 +161,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         return { ...state, pageInfos: newPageInfos };
     }
     case 'SET_PAGE_PROXIES':
+        console.log("Setting page proxies:", action.payload);
         return { ...state, pageProxies: action.payload };
     case 'SET_EDITOR_MODE': {
       const { mode, shapeType } = action.payload;
@@ -364,10 +365,12 @@ export default function EditPdfPage() {
   const {
     pdfDoc, pageInfos, pageProxies, activePageIndex, scale, isLoading, fileName, viewMode,
     selectedPages, editorMode, textBoxes, activeTextBoxId, shapes, activeShapeId, drawingShape,
-    images, activeImageId, pendingImage, isDrawing, selectionToolbar
+    images, activeImageId, pendingImage, isDrawing, selectionToolbar, annotations
   } = state;
 
   const [visiblePages, setVisiblePages] = React.useState<Record<number, boolean>>({});
+  console.log("Current visible pages state:", visiblePages);
+
 
   const editorRef = React.useRef<HTMLDivElement>(null);
   const mainContainerRef = React.useRef<HTMLDivElement>(null);
@@ -515,6 +518,7 @@ export default function EditPdfPage() {
         if (!root || pageInfos.length === 0) return;
         const obs = new IntersectionObserver(
             (entries) => {
+                console.log("IntersectionObserver entries:", entries);
                 setVisiblePages(prev => {
                     const next = { ...prev };
                     for (const e of entries) {
@@ -650,7 +654,7 @@ export default function EditPdfPage() {
   return (
     <div className="flex h-screen w-full bg-slate-50 text-foreground overflow-hidden font-sans">
        <Toaster />
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex flex-1 flex-col overflow-hidden" onMouseUp={handlePageMouseUp}>
         <EditorHeader 
             onFileSelect={handleFileSelect} 
             fileName={fileName}
@@ -668,7 +672,7 @@ export default function EditPdfPage() {
               isPdfLoaded={!!pdfDoc}
             />
           )}
-          <div className="flex-1 flex flex-col relative" onMouseUp={handlePageMouseUp}>
+          <div className="flex-1 flex flex-col relative">
             {pdfDoc ? (
               <>
                 <EditorToolbar 
@@ -687,7 +691,7 @@ export default function EditPdfPage() {
                             className="absolute inset-0 overflow-auto bg-secondary p-4 md:p-8"
                             style={{ overscrollBehavior: 'contain' }}
                         >
-                            {selectionToolbar.show && (
+                             {selectionToolbar.show && (
                                 <FloatingAnnotationToolbar
                                     containerRef={mainContainerRef}
                                     selectionRect={selectionToolbar.rect}
@@ -724,7 +728,9 @@ export default function EditPdfPage() {
                                 style={{cursor: getCursor()}}
                                 onMouseMove={handlePageMouseMove}
                             >
-                            {pageInfos.map((pageInfo, index) => (
+                            {pageInfos.map((pageInfo, index) => {
+                                console.log(`Rendering page ${index + 1}: enabled=${!!visiblePages[index]}, proxy=${!!pageProxies.get(index)}`);
+                                return (
                                 <PdfPageView
                                     key={`${pageInfo.pageNumber}-${pageInfo.rotation}`}
                                     data-page-number={pageInfo.pageNumber}
@@ -737,7 +743,7 @@ export default function EditPdfPage() {
                                     }}
                                 >
                                     <div className="annotationLayer">
-                                        {state.annotations.filter(a => a.pageIndex === index).map(a => (
+                                        {annotations.filter(a => a.pageIndex === index).map(a => (
                                             <AnnotationObject
                                                 key={a.id}
                                                 annotation={a}
@@ -784,7 +790,7 @@ export default function EditPdfPage() {
                                         ))}
                                     </div>
                                 </PdfPageView>
-                            ))}
+                            )})}
                             </div>
                         </div>
                     ) : (
@@ -833,3 +839,4 @@ export default function EditPdfPage() {
     </div>
   );
 }
+

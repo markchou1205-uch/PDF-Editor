@@ -154,9 +154,13 @@ export function PdfPageView(props: {
   options?: Omit<UsePdfPageOpts, 'enabled'>;
   children?: React.ReactNode;
   textLayerClassName?: string;
+  [key: string]: any; // Allow other props
 }) {
-  const { page, enabled = true, className, options, children, textLayerClassName } = props;
+  const { page, enabled = true, className, options, children, textLayerClassName, ...rest } = props;
   const pageRef = useRef<HTMLDivElement | null>(null);
+  
+  console.log(`PdfPageView rendering for page ${page?.pageNumber}: enabled=${enabled}, page proxy exists=${!!page}`);
+
   
   const { status, canvasRef, textRef, layerGroupRef } = usePdfPage(page, pageRef, {
     enabled,
@@ -168,6 +172,7 @@ export function PdfPageView(props: {
       ref={pageRef}
       className={cn("page", className)}
       data-status={status}
+      {...rest}
     >
       <div 
         ref={layerGroupRef}
