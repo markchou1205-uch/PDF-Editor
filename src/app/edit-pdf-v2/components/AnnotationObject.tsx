@@ -21,20 +21,13 @@ const getAnnotationStyle = (annotation: Annotation): React.CSSProperties => {
         case 'underline':
             return { borderBottom: '2px solid black' };
         case 'strikethrough':
-            return { 
-                backgroundColor: 'black',
-                height: '2px',
-                transform: `translateY(${annotation.rect.height / 2}px)`,
-             };
+            // Strikethrough is handled by direct style manipulation below
+            // to ensure correct vertical alignment.
+            return { backgroundColor: 'black' };
         case 'encircle':
             return { 
                 border: '2px solid red', 
                 borderRadius: '50%',
-                // Make the circle slightly larger than the bounding box
-                top: `${(annotation.rect.y - annotation.rect.height * 0.1) * annotation.scale}px`,
-                left: `${(annotation.rect.x - annotation.rect.width * 0.1) * annotation.scale}px`,
-                width: `${annotation.rect.width * 1.2 * annotation.scale}px`,
-                height: `${annotation.rect.height * 1.2 * annotation.scale}px`,
             };
         default:
             return {};
@@ -45,31 +38,32 @@ export function AnnotationObject({ annotation, scale, onDelete }: AnnotationObje
     const { id, rect } = annotation;
     const [isHovered, setIsHovered] = React.useState(false);
     
-    // Base style for position and size
     const baseStyle: React.CSSProperties = {
         position: 'absolute',
         left: `${rect.x * scale}px`,
         top: `${rect.y * scale}px`,
         width: `${rect.width * scale}px`,
         height: `${rect.height * scale}px`,
+        pointerEvents: 'auto', // Ensure this object can be hovered
     };
 
-    // Annotation-specific style overrides
-    const annotationStyle = getAnnotationStyle({...annotation, scale});
+    const annotationStyle = getAnnotationStyle(annotation);
 
     const finalStyle = { ...baseStyle, ...annotationStyle };
     
-    // For strikethrough, we need to adjust the top position.
+    // Special handling for precise vertical alignment
     if(annotation.type === 'strikethrough'){
         finalStyle.top = `${(rect.y + rect.height / 2 - 1) * scale}px`;
-        finalStyle.height = `${2}px`;
+        finalStyle.height = `${2 * scale}px`;
     }
 
-     if(annotation.type === 'encircle'){
-        finalStyle.top = `${(rect.y - rect.height * 0.1) * scale}px`;
-        finalStyle.left = `${(rect.x - rect.width * 0.1) * scale}px`;
-        finalStyle.width = `${rect.width * 1.2 * scale}px`;
-        finalStyle.height = `${rect.height * 1.2 * scale}px`;
+    if(annotation.type === 'encircle' && rect.unionRect){
+        const { x, y, width, height } = rect.unionRect;
+        const padding = Math.max(width, height) * 0.1; // Add 10% padding
+        finalStyle.top = `${(y - padding) * scale}px`;
+        finalStyle.left = `${(x - padding) * scale}px`;
+        finalStyle.width = `${(width + padding * 2) * scale}px`;
+        finalStyle.height = `${(height + padding * 2) * scale}px`;
     }
 
 

@@ -82,24 +82,23 @@
   z-index: 10;
 }
 .textLayer { 
-  z-index: 30;
-  pointer-events: auto !important;
-  user-select: text !important;
+  z-index: 20;
   color: transparent;
+  pointer-events: none; /* Allow clicks to pass through to annotation layer */
+  user-select: text !important;
 }
 .annotationLayer {
-    z-index: 20;
-    pointer-events: none;
+    z-index: 30; /* Above text layer */
+    pointer-events: none; /* Container doesn't block, but children can */
 }
-.annotationLayer > * {
-    pointer-events: auto;
-}
+
 
 .textLayer > span, .textLayer > div {
   position: absolute !important;
   white-space: pre !important;
   transform-origin: 0 0 !important;
   line-height: 1 !important;
+  pointer-events: auto; /* Children of textLayer can be selected */
 }
 
 /* Custom selection style */
