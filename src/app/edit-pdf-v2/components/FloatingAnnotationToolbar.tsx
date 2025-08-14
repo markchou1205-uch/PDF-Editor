@@ -28,19 +28,24 @@ export function FloatingAnnotationToolbar({ containerRef, selectionRect, onActio
     const [style, setStyle] = React.useState<React.CSSProperties>({});
     
     React.useLayoutEffect(() => {
-        if (!selectionRect || !containerRef.current) return;
+        if (!selectionRect || !containerRef.current) {
+            setStyle({ display: 'none' });
+            return;
+        };
         
-        const containerRect = containerRef.current.getBoundingClientRect();
+        const containerBoundingRect = containerRef.current.getBoundingClientRect();
         
-        const top = selectionRect.top - containerRect.top - 40; // 40px offset above selection
-        const left = selectionRect.left - containerRect.left + selectionRect.width / 2;
+        // Calculate position relative to the container
+        const top = selectionRect.top - containerBoundingRect.top - 40; // 40px offset above selection
+        const left = selectionRect.left - containerBoundingRect.left + selectionRect.width / 2;
         
         setStyle({
             position: 'absolute',
             top: `${top}px`,
             left: `${left}px`,
             transform: 'translateX(-50%)',
-            zIndex: 50
+            zIndex: 50,
+            display: 'block',
         });
         
     }, [selectionRect, containerRef]);
@@ -66,5 +71,3 @@ export function FloatingAnnotationToolbar({ containerRef, selectionRect, onActio
         </div>
     );
 }
-
-    
