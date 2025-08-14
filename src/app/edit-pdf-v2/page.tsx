@@ -10,6 +10,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { ThumbnailSidebar } from "./components/ThumbnailSidebar";
 import { EditorHeader } from "./components/EditorHeader";
 import { extractPageInfos } from "./lib/pdf-loader";
+import { rotatePage as rotatePageLogic } from "./lib/page-rotator";
 import type { PageInfo, TextBox, Shape, ImageObject, Annotation } from "./types";
 import { Loader2, UploadCloud } from "lucide-react";
 import { PaginationControls } from "./components/PaginationControls";
@@ -646,8 +647,6 @@ export default function EditPdfPage() {
     return 'default';
   }
   
-  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-
   return (
     <div className="flex h-screen w-full bg-slate-50 text-foreground overflow-hidden font-sans">
        <Toaster />
@@ -724,77 +723,70 @@ export default function EditPdfPage() {
                                 className="flex flex-col items-center gap-4"
                                 style={{cursor: getCursor()}}
                                 onMouseMove={handlePageMouseMove}
+                                onMouseUp={handlePageMouseUp}
                             >
-                            {pageInfos.map((pageInfo, index) => {
-                                const isRotated = pageInfo.rotation % 180 !== 0;
-                                const displayWidth = (isRotated ? pageInfo.height : pageInfo.width) / (2*dpr) * scale;
-                                const displayHeight = (isRotated ? pageInfo.width : pageInfo.height) / (2*dpr) * scale;
-
-                                return (
-                                <div key={`${pageInfo.pageNumber}-${pageInfo.rotation}`} 
+                            {pageInfos.map((pageInfo, index) => (
+                                <PdfPageView
+                                    key={`${pageInfo.pageNumber}-${pageInfo.rotation}`}
                                     data-page-number={pageInfo.pageNumber} 
-                                    className="my-4 relative" 
-                                    style={{width: displayWidth, height: displayHeight}}
-                                    onMouseDown={(e) => handlePageMouseDown(e, index)}
+                                    className="my-4" 
+                                    onMouseDown={(e: React.MouseEvent<HTMLDivElement>) => handlePageMouseDown(e, index)}
+                                    page={pageProxies.get(index) ?? null}
+                                    enabled={!!visiblePages[index]}
+                                    options={{
+                                        scale,
+                                        rotation: pageInfo.rotation,
+                                    }}
                                 >
-                                    <PdfPageView
-                                        page={pageProxies.get(index) ?? null}
-                                        enabled={!!visiblePages[index]}
-                                        options={{
-                                            scale,
-                                            rotation: pageInfo.rotation,
-                                        }}
-                                    >
-                                        <div className="annotationLayer">
-                                            {annotations.filter(a => a.pageIndex === index).map(a => (
-                                                <AnnotationObject
-                                                    key={a.id}
-                                                    annotation={a}
-                                                    scale={scale}
-                                                    onDelete={(id) => dispatch({ type: 'DELETE_ANNOTATION', payload: id })}
-                                                />
-                                            ))}
-                                            {drawingShape && drawingShape.pageIndex === index && (
-                                            <DraggableShape shape={drawingShape} scale={scale} onUpdate={()=>{}} onSelect={()=>{}} onDelete={()=>{}} isActive={false} />
-                                            )}
-                                            {images.filter(img => img.pageIndex === index).map(img => (
-                                                <DraggableImage
-                                                key={img.id}
-                                                image={img}
+                                    <div className="annotationLayer">
+                                        {annotations.filter(a => a.pageIndex === index).map(a => (
+                                            <AnnotationObject
+                                                key={a.id}
+                                                annotation={a}
                                                 scale={scale}
-                                                onUpdate={(id, props) => dispatch({ type: 'UPDATE_IMAGE', payload: { id, props } })}
-                                                onSelect={() => dispatch({ type: 'SET_ACTIVE_IMAGE', payload: img.id })}
-                                                onDelete={(id) => dispatch({ type: 'DELETE_IMAGE', payload: id })}
-                                                isActive={img.id === activeImageId}
-                                                />
-                                            ))}
-                                            {shapes.filter(s => s.pageIndex === index).map(s => (
-                                                <DraggableShape
-                                                key={s.id}
-                                                shape={s}
+                                                onDelete={(id) => dispatch({ type: 'DELETE_ANNOTATION', payload: id })}
+                                            />
+                                        ))}
+                                        {drawingShape && drawingShape.pageIndex === index && (
+                                        <DraggableShape shape={drawingShape} scale={scale} onUpdate={()=>{}} onSelect={()=>{}} onDelete={()=>{}} isActive={false} />
+                                        )}
+                                        {images.filter(img => img.pageIndex === index).map(img => (
+                                            <DraggableImage
+                                            key={img.id}
+                                            image={img}
+                                            scale={scale}
+                                            onUpdate={(id, props) => dispatch({ type: 'UPDATE_IMAGE', payload: { id, props } })}
+                                            onSelect={() => dispatch({ type: 'SET_ACTIVE_IMAGE', payload: img.id })}
+                                            onDelete={(id) => dispatch({ type: 'DELETE_IMAGE', payload: id })}
+                                            isActive={img.id === activeImageId}
+                                            />
+                                        ))}
+                                        {shapes.filter(s => s.pageIndex === index).map(s => (
+                                            <DraggableShape
+                                            key={s.id}
+                                            shape={s}
+                                            scale={scale}
+                                            onUpdate={(id, props) => dispatch({ type: 'UPDATE_SHAPE', payload: { id, props } })}
+                                            onSelect={() => dispatch({ type: 'SET_ACTIVE_SHAPE', payload: s.id })}
+                                            onDelete={(id) => dispatch({ type: 'DELETE_SHAPE', payload: id })}
+                                            isActive={s.id === activeShapeId}
+                                            />
+                                        ))}
+                                        {textBoxes.filter(tb => tb.pageIndex === index).map(tb => (
+                                            <DraggableTextBox
+                                                key={tb.id}
+                                                textBox={tb}
                                                 scale={scale}
-                                                onUpdate={(id, props) => dispatch({ type: 'UPDATE_SHAPE', payload: { id, props } })}
-                                                onSelect={() => dispatch({ type: 'SET_ACTIVE_SHAPE', payload: s.id })}
-                                                onDelete={(id) => dispatch({ type: 'DELETE_SHAPE', payload: id })}
-                                                isActive={s.id === activeShapeId}
-                                                />
-                                            ))}
-                                            {textBoxes.filter(tb => tb.pageIndex === index).map(tb => (
-                                                <DraggableTextBox
-                                                    key={tb.id}
-                                                    textBox={tb}
-                                                    scale={scale}
-                                                    onUpdate={(id, props) => dispatch({ type: 'UPDATE_TEXTBOX', payload: { id, props }})}
-                                                    onSelect={() => dispatch({ type: 'SET_ACTIVE_TEXTBOX', payload: tb.id })}
-                                                    onDelete={(id) => dispatch({ type: 'DELETE_TEXTBOX', payload: id })}
-                                                    isActive={tb.id === activeTextBoxId}
-                                                    editorRef={tb.id === activeTextBoxId ? editorRef : undefined}
-                                                />
-                                            ))}
-                                        </div>
-                                    </PdfPageView>
-                                </div>
-                            )})}
+                                                onUpdate={(id, props) => dispatch({ type: 'UPDATE_TEXTBOX', payload: { id, props }})}
+                                                onSelect={() => dispatch({ type: 'SET_ACTIVE_TEXTBOX', payload: tb.id })}
+                                                onDelete={(id) => dispatch({ type: 'DELETE_TEXTBOX', payload: id })}
+                                                isActive={tb.id === activeTextBoxId}
+                                                editorRef={tb.id === activeTextBoxId ? editorRef : undefined}
+                                            />
+                                        ))}
+                                    </div>
+                                </PdfPageView>
+                            ))}
                             </div>
                         </div>
                     ) : (
