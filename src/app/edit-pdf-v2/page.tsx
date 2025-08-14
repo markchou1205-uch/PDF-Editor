@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -21,10 +22,11 @@ import { FloatingShapeToolbar } from "./components/FloatingShapeToolbar";
 import { FloatingImageToolbar } from "./components/FloatingImageToolbar";
 import { DraggableShape } from "./components/DraggableShape";
 import { DraggableImage } from "./components/DraggableImage";
-import { PdfPageView } from "./hooks/usePdfPage";
 import { FloatingAnnotationToolbar } from "./components/FloatingAnnotationToolbar";
 import { AnnotationObject } from "./components/AnnotationObject";
 import { useCallback } from "react";
+import { useInView } from "react-intersection-observer";
+import { cn } from "@/lib/utils";
 
 
 if (typeof window !== "undefined") {
@@ -358,6 +360,169 @@ function getSelectionRect(sel: Selection): DOMRect | null {
     return unionRect;
 }
 
+interface PdfPageProps {
+  pdfDoc: PDFDocumentProxy;
+  pageInfo: PageInfo;
+  scale: number;
+  children: React.ReactNode;
+}
+
+function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
+  const canvasRef = React.useRef<HTMLCanvasElement>(null);
+  const textLayerRef = React.useRef<HTMLDivElement>(null);
+  const [isRendering, setIsRendering] = React.useState(false);
+  const [hasBeenRendered, setHasBeenRendered] = React.useState(false);
+  const renderTaskRef = React.useRef<any | null>(null);
+
+  const { ref: inViewRef, inView } = useInView({
+    threshold: 0,
+    rootMargin: "500px 0px"
+  });
+
+  const pageNumber = pageInfo.pageNumber;
+  const rotation = pageInfo.rotation;
+
+  React.useEffect(() => {
+    let isCancelled = false;
+    
+    const renderPage = async () => {
+      setIsRendering(true);
+      let pageProxy: PDFPageProxy | null = null;
+      try {
+        pageProxy = await pdfDoc.getPage(pageNumber);
+        if (isCancelled) return;
+
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        
+        const renderScale = 2 * (window.devicePixelRatio || 1);
+        const viewport = pageProxy.getViewport({ scale: renderScale, rotation: 0 }); // Always render with 0 rotation
+        
+        canvas.height = viewport.height;
+        canvas.width = viewport.width;
+
+        const renderContext = {
+          canvasContext: ctx,
+          viewport: viewport,
+        };
+        
+        if (renderTaskRef.current?.canvas) {
+            renderTaskRef.current.canvas.cancel();
+        }
+        if (renderTaskRef.current?.text) {
+             renderTaskRef.current.text.cancel();
+        }
+        
+        const canvasRenderTask = pageProxy.render(renderContext);
+        
+        const textLayer = textLayerRef.current;
+        let textRenderTask;
+        if (textLayer) {
+            const textContent = await pageProxy.getTextContent();
+            if(isCancelled) return;
+            textLayer.innerHTML = '';
+            textLayer.style.setProperty('--scale-factor', String(viewport.scale));
+            textRenderTask = (window as any).pdfjsLib.renderTextLayer({
+                container: textLayer,
+                textContent,
+                viewport,
+            });
+        }
+        
+        renderTaskRef.current = { canvas: canvasRenderTask, text: textRenderTask };
+
+        await Promise.all([canvasRenderTask.promise, textRenderTask?.promise]);
+
+        if (!isCancelled) {
+          setIsRendering(false);
+          setHasBeenRendered(true);
+        }
+      } catch (error: any) {
+        if (error.name !== 'RenderingCancelledException') {
+            console.error(`Failed to render page ${pageNumber}`, error);
+        }
+      } finally {
+        if (pageProxy) {
+          pageProxy.cleanup();
+        }
+        if (isCancelled) {
+          renderTaskRef.current?.canvas?.cancel();
+          renderTaskRef.current?.text?.cancel();
+          renderTaskRef.current = null;
+        }
+      }
+    };
+    
+    if (inView) {
+        renderPage();
+    }
+
+
+    return () => {
+      isCancelled = true;
+      if (renderTaskRef.current) {
+        renderTaskRef.current.canvas?.cancel();
+        renderTaskRef.current.text?.cancel();
+        renderTaskRef.current = null;
+      }
+    };
+  }, [inView, pdfDoc, pageNumber, scale, rotation]); // Re-render when scale or rotation changes
+  
+
+  const isRotated = pageInfo.rotation % 180 !== 0;
+  
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  const originalWidth = pageInfo.width / (2 * dpr);
+  const originalHeight = pageInfo.height / (2 * dpr);
+  
+  const displayWidth = originalWidth * scale;
+  const displayHeight = originalHeight * scale;
+
+  const containerWidth = isRotated ? displayHeight : displayWidth;
+  const containerHeight = isRotated ? displayWidth : displayHeight;
+
+  return (
+    <div 
+      ref={inViewRef}
+      id={`page-${pageNumber}`}
+      className="relative bg-white shadow-lg page"
+      style={{
+        width: `${containerWidth}px`,
+        height: `${containerHeight}px`,
+      }}
+    >
+        <div 
+          className="layer-group"
+          style={{ 
+            width: displayWidth,
+            height: displayHeight,
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
+            transformOrigin: 'center center',
+          }}
+        >
+          <canvas 
+            ref={canvasRef} 
+            className="canvasLayer"
+          />
+          <div ref={textLayerRef} className="textLayer" />
+          <div className="annotationLayer">
+            {children}
+          </div>
+        </div>
+      {isRendering && (
+          <div className="absolute inset-0 bg-white/50 flex items-center justify-center">
+            <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+          </div>
+      )}
+    </div>
+  );
+}
+
 export default function EditPdfPage() {
   const [state, dispatch] = React.useReducer(editorReducer, initialState);
   const {
@@ -428,7 +593,7 @@ export default function EditPdfPage() {
   };
 
   const scrollToPage = (index: number) => {
-     const pageElement = document.querySelector(`[data-page-number="${index + 1}"]`);
+     const pageElement = document.querySelector(`[id="page-${index + 1}"]`);
     if (pageElement && mainContainerRef.current) {
         const scrollableContainer = mainContainerRef.current;
         if (scrollableContainer) {
@@ -441,7 +606,8 @@ export default function EditPdfPage() {
   }
 
   const handlePageMouseDown = (e: React.MouseEvent<HTMLDivElement>, pageIndex: number) => {
-    const isObjectInteraction = (e.target as HTMLElement).closest('[data-draggable-image], [data-draggable-shape], [data-draggable-textbox], [data-annotation-object]');
+    const target = e.target as HTMLElement;
+    const isObjectInteraction = target.closest('[data-draggable-image], [data-draggable-shape], [data-draggable-textbox], [data-annotation-object], .textLayer span');
     if (isObjectInteraction) {
         return; 
     }
@@ -454,27 +620,30 @@ export default function EditPdfPage() {
 
     const pageContainer = e.currentTarget.querySelector('.page');
     if (!pageContainer) return;
+
+    const pageCanvasContainer = e.currentTarget.querySelector('.layer-group');
+    if(!pageCanvasContainer) return;
     
-    const rect = pageContainer.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const rect = pageCanvasContainer.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / scale;
+    const y = (e.clientY - rect.top) / scale;
 
     if (editorMode === 'text') {
-      dispatch({ type: 'ADD_TEXTBOX', payload: { pageIndex, x: x / scale, y: y / scale } });
+      dispatch({ type: 'ADD_TEXTBOX', payload: { pageIndex, x, y } });
     } else if (editorMode === 'shape' && drawingShape) {
-      dispatch({ type: 'START_DRAWING_SHAPE', payload: { pageIndex, x: x / scale, y: y / scale } });
+      dispatch({ type: 'START_DRAWING_SHAPE', payload: { pageIndex, x, y } });
     } else if (editorMode === 'image' && pendingImage) {
-      dispatch({ type: 'ADD_IMAGE', payload: { pageIndex, x: x / scale, y: y / scale } });
+      dispatch({ type: 'ADD_IMAGE', payload: { pageIndex, x, y } });
     }
   };
   
   const handlePageMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!isDrawing) return;
     
-    const pageContainer = (e.target as HTMLElement).closest('[data-page-number]')?.querySelector('.page');
-    if (!pageContainer) return;
+    const pageCanvasContainer = (e.target as HTMLElement).closest('.layer-group');
+    if (!pageCanvasContainer) return;
 
-    const rect = pageContainer.getBoundingClientRect();
+    const rect = pageCanvasContainer.getBoundingClientRect();
     const x = (e.clientX - rect.left) / scale;
     const y = (e.clientY - rect.top) / scale;
 
@@ -512,13 +681,12 @@ export default function EditPdfPage() {
         if (!selection || selection.rangeCount === 0) return;
 
         const range = selection.getRangeAt(0);
-        const pageDiv = (range.startContainer.parentElement as HTMLElement)?.closest('div[data-page-number]');
-        const pageContainer = pageDiv?.querySelector('.page');
-
-        if (!pageDiv || !pageContainer) return;
+        const pageDiv = (range.startContainer.parentElement as HTMLElement)?.closest('div[id^="page-"]');
         
-        const pageIndex = parseInt(pageDiv.getAttribute('data-page-number')!, 10) - 1;
-        const pageRect = pageContainer.getBoundingClientRect();
+        if (!pageDiv) return;
+        
+        const pageIndex = parseInt(pageDiv.id.split('-')[1], 10) - 1;
+        const pageRect = pageDiv.getBoundingClientRect();
         
         if (type === 'encircle') {
             const selRect = getSelectionRect(selection);
@@ -578,10 +746,10 @@ export default function EditPdfPage() {
             }
 
             const range = sel.getRangeAt(0);
-            const pageDiv = (range.startContainer.parentElement as HTMLElement)?.closest('div[data-page-number]');
+            const pageDiv = (range.startContainer.parentElement as HTMLElement)?.closest('div[id^="page-"]');
             if (!pageDiv) return;
 
-            const pageIndex = parseInt(pageDiv.getAttribute('data-page-number')!, 10) - 1;
+            const pageIndex = parseInt(pageDiv.id.split('-')[1], 10) - 1;
             const rect = getSelectionRect(sel);
 
             if (!rect) return;
@@ -596,10 +764,24 @@ export default function EditPdfPage() {
     const onDocPointerDown = (ev: PointerEvent) => {
         const target = ev.target as HTMLElement | null;
         if (!target) return;
-        if (target.closest('.textLayer') || target.closest('[data-role="selection-toolbar"]')) {
+        if (target.closest('.textLayer span') || target.closest('[data-role="selection-toolbar"]')) {
           return;
         }
         dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
+        
+        let shouldDeselect = true;
+        let parent = target;
+        while(parent) {
+            if(parent.dataset && (parent.dataset.draggableTextbox || parent.dataset.draggableShape || parent.dataset.draggableImage || parent.dataset.floatingToolbar || parent.dataset.floatingShapeToolbar || parent.dataset.floatingImageToolbar)) {
+                shouldDeselect = false;
+                break;
+            }
+            parent = parent.parentElement;
+        }
+
+        if(shouldDeselect) {
+            dispatch({ type: 'DESELECT_ALL' });
+        }
       };
       document.addEventListener('pointerdown', onDocPointerDown, true);
       document.addEventListener('mouseup', handleGlobalMouseUp);
@@ -608,6 +790,44 @@ export default function EditPdfPage() {
         document.removeEventListener('mouseup', handleGlobalMouseUp);
       }
   }, [dispatch, handleGlobalMouseUp]);
+
+  React.useEffect(() => {
+    const container = mainContainerRef.current;
+    if (!container || pageInfos.length === 0 || viewMode !== 'editor') return;
+    let timeoutId: NodeJS.Timeout;
+    const handleScroll = () => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => {
+        const containerRect = container.getBoundingClientRect();
+        const containerTop = containerRect.top;
+        let mostVisiblePageIndex = -1;
+        let maxVisibility = -1;
+        pageInfos.forEach((_, index) => {
+          const pageElement = document.getElementById(`page-${index + 1}`);
+          if (pageElement) {
+            const pageRect = pageElement.getBoundingClientRect();
+            const visibleTop = Math.max(pageRect.top, containerTop);
+            const visibleBottom = Math.min(pageRect.bottom, containerRect.bottom);
+            const visibleHeight = Math.max(0, visibleBottom - visibleTop);
+            const visibility = visibleHeight / pageRect.height;
+            if (visibility > maxVisibility) {
+              maxVisibility = visibility;
+              mostVisiblePageIndex = index;
+            }
+          }
+        });
+        if (mostVisiblePageIndex !== -1 && activePageIndex !== mostVisiblePageIndex) {
+           dispatch({ type: 'SET_ACTIVE_PAGE', payload: mostVisiblePageIndex });
+        }
+      }, 100); 
+    };
+    container.addEventListener('scroll', handleScroll);
+    handleScroll();
+    return () => {
+      clearTimeout(timeoutId);
+      container.removeEventListener('scroll', handleScroll);
+    };
+  }, [pageInfos, activePageIndex, viewMode]);
 
 
   const activeTextBox = React.useMemo(() => textBoxes.find(tb => tb.id === activeTextBoxId) || null, [textBoxes, activeTextBoxId]);
@@ -698,28 +918,20 @@ export default function EditPdfPage() {
                                 className="flex flex-col items-center gap-4"
                                 style={{cursor: getCursor()}}
                                 onMouseMove={handlePageMouseMove}
+                                onMouseDown={(e) => {
+                                    const target = e.target as HTMLElement;
+                                    if (target.closest('.page')) return;
+                                    dispatch({ type: 'DESELECT_ALL' });
+                                }}
                             >
                             {pageInfos.map((pageInfo, index) => (
-                                <PdfPageView
-                                    key={`${pageInfo.pageNumber}-${pageInfo.rotation}`}
-                                    data-page-number={pageInfo.pageNumber}
-                                    onMouseDown={(e: React.MouseEvent<HTMLDivElement>) => handlePageMouseDown(e, index)}
-                                    page={pageProxies.get(index) ?? null}
-                                    enabled={true}
-                                    options={{
-                                        scale,
-                                        rotation: pageInfo.rotation,
-                                    }}
-                                >
-                                    <div className="annotationLayer">
-                                        {annotations.filter(a => a.pageIndex === index).map(a => (
-                                            <AnnotationObject
-                                                key={a.id}
-                                                annotation={a}
-                                                scale={scale}
-                                                onDelete={(id) => dispatch({ type: 'DELETE_ANNOTATION', payload: id })}
-                                            />
-                                        ))}
+                                <div key={`${pageInfo.pageNumber}-${pageInfo.rotation}`} className="mb-4" onMouseDown={(e) => handlePageMouseDown(e, index)}>
+                                    <PdfPage
+                                        pdfDoc={pdfDoc}
+                                        pageInfo={pageInfo}
+                                        scale={scale}
+                                    >
+                                        
                                         {drawingShape && drawingShape.pageIndex === index && (
                                         <DraggableShape shape={drawingShape} scale={scale} onUpdate={()=>{}} onSelect={()=>{}} onDelete={()=>{}} isActive={false} />
                                         )}
@@ -745,6 +957,14 @@ export default function EditPdfPage() {
                                             isActive={s.id === activeShapeId}
                                             />
                                         ))}
+                                        {annotations.filter(a => a.pageIndex === index).map(a => (
+                                            <AnnotationObject
+                                                key={a.id}
+                                                annotation={a}
+                                                scale={scale}
+                                                onDelete={(id) => dispatch({ type: 'DELETE_ANNOTATION', payload: id })}
+                                            />
+                                        ))}
                                         {textBoxes.filter(tb => tb.pageIndex === index).map(tb => (
                                             <DraggableTextBox
                                                 key={tb.id}
@@ -757,8 +977,8 @@ export default function EditPdfPage() {
                                                 editorRef={tb.id === activeTextBoxId ? editorRef : undefined}
                                             />
                                         ))}
-                                    </div>
-                                </PdfPageView>
+                                    </PdfPage>
+                                </div>
                             ))}
                             </div>
                         </div>

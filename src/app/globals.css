@@ -83,6 +83,7 @@
 .textLayer { 
   z-index: 20;
   color: transparent;
+  pointer-events: none;
 }
 .annotationLayer {
     z-index: 21;
@@ -95,6 +96,7 @@
   transform-origin: 0 0 !important;
   line-height: 1 !important;
   pointer-events: auto;
+  user-select: text;
 }
 
 /* Custom selection style */
@@ -118,5 +120,4 @@
 .textLayer > div, .textLayer > span {
   width: auto !important;
   height: auto !important;
-  user-select: text !important;
 }
