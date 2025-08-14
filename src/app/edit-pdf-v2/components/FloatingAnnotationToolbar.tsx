@@ -3,7 +3,7 @@
 
 import * as React from 'react';
 import { Button } from '@/components/ui/button';
-import { Underline, Strikethrough, Highlighter, Pen, Circle } from 'lucide-react';
+import { Underline, Strikethrough, Highlighter, Pen, Circle, Eraser } from 'lucide-react';
 import type { Annotation } from '../types';
 
 interface FloatingAnnotationToolbarProps {
@@ -19,19 +19,16 @@ const getIcon = (type: Annotation['type']) => {
         case 'underline': return <Underline className="h-4 w-4" />;
         case 'strikethrough': return <Strikethrough className="h-4 w-4" />;
         case 'encircle': return <Circle className="h-4 w-4" />;
+        case 'erase': return <Eraser className="h-4 w-4" />;
     }
 }
 
-const ACTIONS: Annotation['type'][] = ['highlight', 'redact', 'underline', 'strikethrough', 'encircle'];
+const ACTIONS: Annotation['type'][] = ['highlight', 'redact', 'underline', 'strikethrough', 'encircle', 'erase'];
 
 export function FloatingAnnotationToolbar({ containerRef, selectionRect, onAction }: FloatingAnnotationToolbarProps) {
     const [style, setStyle] = React.useState<React.CSSProperties>({});
     
-    console.log("DEBUG (Toolbar): Rendering. Received selectionRect:", selectionRect);
-
-
     React.useLayoutEffect(() => {
-        console.log("DEBUG (Toolbar): useLayoutEffect triggered.");
         if (!selectionRect || !containerRef.current) {
             setStyle({ display: 'none' });
             return;
@@ -51,9 +48,6 @@ export function FloatingAnnotationToolbar({ containerRef, selectionRect, onActio
             display: 'block',
         };
         
-        console.log("DEBUG (Toolbar): containerRef Rect:", containerBoundingRect);
-        console.log("DEBUG (Toolbar): selectionRect:", selectionRect);
-        console.log("DEBUG (Toolbar): Calculated Style:", newStyle);
         setStyle(newStyle);
         
     }, [selectionRect, containerRef]);

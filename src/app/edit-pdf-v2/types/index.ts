@@ -76,7 +76,7 @@ export interface TextContentWithStyles extends TextContent {
 export interface Annotation {
     id: string;
     pageIndex: number;
-    type: 'highlight' | 'redact' | 'underline' | 'strikethrough' | 'encircle';
+    type: 'highlight' | 'redact' | 'underline' | 'strikethrough' | 'encircle' | 'erase';
     rect: {
         x: number;
         y: number;

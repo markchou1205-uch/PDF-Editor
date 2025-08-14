@@ -21,14 +21,14 @@ const getAnnotationStyle = (annotation: Annotation): React.CSSProperties => {
         case 'underline':
             return { borderBottom: '2px solid black' };
         case 'strikethrough':
-            // Strikethrough is handled by direct style manipulation below
-            // to ensure correct vertical alignment.
-            return { backgroundColor: 'black' };
+             return { backgroundColor: 'black' };
         case 'encircle':
             return { 
                 border: '2px solid red', 
                 borderRadius: '50%',
             };
+        case 'erase':
+            return { backgroundColor: '#FFFFFF' };
         default:
             return {};
     }
@@ -44,7 +44,7 @@ export function AnnotationObject({ annotation, scale, onDelete }: AnnotationObje
         top: `${rect.y * scale}px`,
         width: `${rect.width * scale}px`,
         height: `${rect.height * scale}px`,
-        pointerEvents: 'auto', // Ensure this object can be hovered
+        pointerEvents: 'auto',
     };
 
     const annotationStyle = getAnnotationStyle(annotation);
