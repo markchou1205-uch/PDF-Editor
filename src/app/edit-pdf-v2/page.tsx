@@ -369,7 +369,6 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const textLayerRef = React.useRef<HTMLDivElement>(null);
   const [isRendering, setIsRendering] = React.useState(false);
-  const [hasBeenRendered, setHasBeenRendered] = React.useState(false);
   const renderTaskRef = React.useRef<RenderTask | null>(null);
 
   const { ref: inViewRef, inView } = useInView({
@@ -384,6 +383,7 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
     let isCancelled = false;
     
     const renderPage = async () => {
+      if (isRendering) return;
       setIsRendering(true);
       let pageProxy: PDFPageProxy | null = null;
       try {
@@ -391,15 +391,21 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
         if (isCancelled) return;
 
         const canvas = canvasRef.current;
-        if (!canvas) return;
+        const textLayer = textLayerRef.current;
+        if (!canvas || !textLayer) return;
+        
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
         
         const renderScale = 2 * (window.devicePixelRatio || 1);
-        const viewport = pageProxy.getViewport({ scale: renderScale, rotation: 0 }); // Always render with 0 rotation
+        const viewport = pageProxy.getViewport({ scale: renderScale, rotation });
         
         canvas.height = viewport.height;
         canvas.width = viewport.width;
+        
+        textLayer.innerHTML = "";
+        textLayer.style.width = `${viewport.width / renderScale * scale}px`;
+        textLayer.style.height = `${viewport.height / renderScale * scale}px`;
 
         const renderContext = {
           canvasContext: ctx,
@@ -414,16 +420,25 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
         renderTaskRef.current = renderTask;
 
         await renderTask.promise;
+        
+        if (isCancelled) return;
+        
+        const textContent = await pageProxy.getTextContent();
+        if (isCancelled) return;
 
-        if (!isCancelled) {
-          setIsRendering(false);
-          setHasBeenRendered(true);
-        }
+        pdfjs.renderTextLayer({
+            textContentSource: textContent,
+            container: textLayer,
+            viewport,
+            textDivs: []
+        });
+
       } catch (error: any) {
         if (error.name !== 'RenderingCancelledException') {
             console.error(`Failed to render page ${pageNumber}`, error);
         }
       } finally {
+        setIsRendering(false);
         if (pageProxy) {
           pageProxy.cleanup();
         }
@@ -445,11 +460,7 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
         renderTaskRef.current = null;
       }
     };
-  }, [inView, hasBeenRendered, pdfDoc, pageNumber]);
-  
-  React.useEffect(() => {
-    setHasBeenRendered(false);
-  }, [scale, rotation]);
+  }, [inView, pdfDoc, pageNumber, rotation, scale, isRendering]);
 
 
   const isRotated = pageInfo.rotation % 180 !== 0;
@@ -482,7 +493,7 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
             position: 'absolute',
             top: '50%',
             left: '50%',
-            transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
+            transform: `translate(-50%, -50%) rotate(${pageInfo.rotation}deg)`,
             transformOrigin: 'center center',
           }}
         >
@@ -491,7 +502,7 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
             className="canvasLayer"
             style={{ width: '100%', height: '100%' }}
           />
-          <div ref={textLayerRef} className="textLayer" />
+           <div ref={textLayerRef} className="textLayer" />
           <div className="annotationLayer">
             {children}
           </div>
@@ -669,7 +680,11 @@ export default function EditPdfPage() {
         if (!pageDiv) return;
         
         const pageIndex = parseInt(pageDiv.id.split('-')[1], 10) - 1;
-        const pageRect = pageDiv.getBoundingClientRect();
+        
+        const pageCanvasContainer = pageDiv.querySelector('.layer-group');
+        if(!pageCanvasContainer) return;
+        
+        const pageRect = pageCanvasContainer.getBoundingClientRect();
         
         if (type === 'encircle') {
             const selRect = getSelectionRect(selection);
@@ -903,7 +918,7 @@ export default function EditPdfPage() {
                                 onMouseMove={handlePageMouseMove}
                             >
                             {pageInfos.map((pageInfo, index) => (
-                                <div key={`${pageInfo.pageNumber}-${pageInfo.rotation}`} className="mb-4" onMouseDown={(e) => handlePageMouseDown(e, index)}>
+                                <div key={`${pageInfo.pageNumber}-${pageInfo.rotation}`} onMouseDown={(e) => handlePageMouseDown(e, index)}>
                                     <PdfPage
                                         pdfDoc={pdfDoc}
                                         pageInfo={pageInfo}
@@ -1006,3 +1021,5 @@ export default function EditPdfPage() {
     </div>
   );
 }
+
+    
