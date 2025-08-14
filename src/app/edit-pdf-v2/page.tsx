@@ -370,7 +370,7 @@ export default function EditPdfPage() {
   const [visiblePages, setVisiblePages] = React.useState<Record<number, boolean>>({});
 
   const editorRef = React.useRef<HTMLDivElement>(null);
-  const editorContainerRef = React.useRef<HTMLDivElement>(null);
+  const mainContainerRef = React.useRef<HTMLDivElement>(null);
   const { toast } = useToast();
   const lastShowRef = React.useRef(0);
 
@@ -432,8 +432,8 @@ export default function EditPdfPage() {
 
   const scrollToPage = (index: number) => {
      const pageElement = document.querySelector(`[data-page-number="${index + 1}"]`);
-    if (pageElement && editorContainerRef.current) {
-        const scrollableContainer = editorContainerRef.current.querySelector('.absolute.inset-0.overflow-auto');
+    if (pageElement && mainContainerRef.current) {
+        const scrollableContainer = mainContainerRef.current;
         if (scrollableContainer) {
             scrollableContainer.scrollTo({
                 top: (pageElement as HTMLElement).offsetTop - 20,
@@ -511,7 +511,7 @@ export default function EditPdfPage() {
   };
   
     React.useEffect(() => {
-        const root = editorContainerRef.current?.querySelector('.absolute.inset-0.overflow-auto');
+        const root = mainContainerRef.current;
         if (!root || pageInfos.length === 0) return;
         const obs = new IntersectionObserver(
             (entries) => {
@@ -668,7 +668,7 @@ export default function EditPdfPage() {
               isPdfLoaded={!!pdfDoc}
             />
           )}
-          <div className="flex-1 flex flex-col relative" ref={editorContainerRef}>
+          <div className="flex-1 flex flex-col relative" onMouseUp={handlePageMouseUp}>
             {pdfDoc ? (
               <>
                 <EditorToolbar 
@@ -681,7 +681,7 @@ export default function EditPdfPage() {
                     onImageSelect={handleImageSelect}
                 />
                 
-                <div className="flex-1 relative">
+                <div className="flex-1 relative" ref={mainContainerRef}>
                     {viewMode === 'editor' ? (
                         <div 
                             className="absolute inset-0 overflow-auto bg-secondary p-4 md:p-8"
@@ -689,7 +689,7 @@ export default function EditPdfPage() {
                         >
                             {selectionToolbar.show && (
                                 <FloatingAnnotationToolbar
-                                    containerRef={editorContainerRef}
+                                    containerRef={mainContainerRef}
                                     selectionRect={selectionToolbar.rect}
                                     onAction={handleAddAnnotation}
                                 />
@@ -723,7 +723,6 @@ export default function EditPdfPage() {
                                 className="flex flex-col items-center gap-4"
                                 style={{cursor: getCursor()}}
                                 onMouseMove={handlePageMouseMove}
-                                onMouseUp={handlePageMouseUp}
                             >
                             {pageInfos.map((pageInfo, index) => (
                                 <PdfPageView
