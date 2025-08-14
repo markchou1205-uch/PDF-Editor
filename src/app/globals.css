@@ -1,3 +1,4 @@
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -84,6 +85,7 @@
   z-index: 20;
   pointer-events: auto !important;
   user-select: text !important;
+  color: transparent;
 }
 .annotationLayer {
     z-index: 30;
@@ -100,11 +102,18 @@
   line-height: 1 !important;
 }
 
-/* Emergency fix: Lock TextLayer from external layout influences */
-.textLayer { 
-  color: initial !important; 
-  opacity: 1 !important; 
+/* Custom selection style */
+::selection {
+    background-color: rgba(94, 148, 255, 0.3);
+    color: transparent;
 }
+::-moz-selection {
+    background-color: rgba(94, 148, 255, 0.3);
+    color: transparent;
+}
+
+
+/* Emergency fix: Lock TextLayer from external layout influences */
 .textLayer, .textLayer * {
   writing-mode: horizontal-tb !important;
   text-orientation: mixed !important;
@@ -118,3 +127,6 @@
   width: auto !important;
   height: auto !important;
 }
+
+
+    

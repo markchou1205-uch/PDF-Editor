@@ -10,8 +10,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { ThumbnailSidebar } from "./components/ThumbnailSidebar";
 import { EditorHeader } from "./components/EditorHeader";
 import { extractPageInfos } from "./lib/pdf-loader";
-import { rotatePage as rotatePageLogic } from "./lib/page-rotator";
-import type { PageInfo, TextBox, Shape, ImageObject } from "./types";
+import type { PageInfo, TextBox, Shape, ImageObject, Annotation } from "./types";
 import { Loader2, UploadCloud } from "lucide-react";
 import { PaginationControls } from "./components/PaginationControls";
 import { EditorToolbar } from "./components/EditorToolbar";
@@ -23,6 +22,8 @@ import { FloatingImageToolbar } from "./components/FloatingImageToolbar";
 import { DraggableShape } from "./components/DraggableShape";
 import { DraggableImage } from "./components/DraggableImage";
 import { PdfPageView } from "./hooks/usePdfPage";
+import { FloatingAnnotationToolbar } from "./components/FloatingAnnotationToolbar";
+import { AnnotationObject } from "./components/AnnotationObject";
 
 if (typeof window !== "undefined") {
     pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
@@ -35,6 +36,12 @@ if (typeof window !== "undefined") {
 }
 
 export type EditorMode = "select" | "pan" | "text" | "shape" | "image";
+
+type SelectionToolbarState = {
+  show: boolean;
+  rect: DOMRect | null;
+  pageIndex: number;
+}
 
 type EditorState = {
   pdfDoc: PDFDocumentProxy | null;
@@ -56,6 +63,8 @@ type EditorState = {
   activeImageId: string | null;
   pendingImage: { src: string; width: number; height: number; } | null;
   isDrawing: boolean;
+  selectionToolbar: SelectionToolbarState;
+  annotations: Annotation[];
 };
 
 type EditorAction =
@@ -85,7 +94,11 @@ type EditorAction =
   | { type: 'SET_ACTIVE_IMAGE'; payload: string | null }
   | { type: 'DESELECT_ALL' }
   | { type: 'TOGGLE_PAGE_SELECTION'; payload: number }
-  | { type: 'SET_PAGE_PROXIES'; payload: Map<number, PDFPageProxy> };
+  | { type: 'SET_PAGE_PROXIES'; payload: Map<number, PDFPageProxy> }
+  | { type: 'SHOW_SELECTION_TOOLBAR'; payload: SelectionToolbarState }
+  | { type: 'HIDE_SELECTION_TOOLBAR' }
+  | { type: 'ADD_ANNOTATION'; payload: Annotation }
+  | { type: 'DELETE_ANNOTATION'; payload: string };
 
 
 const initialState: EditorState = {
@@ -108,6 +121,8 @@ const initialState: EditorState = {
   activeImageId: null,
   pendingImage: null,
   isDrawing: false,
+  selectionToolbar: { show: false, rect: null, pageIndex: -1 },
+  annotations: [],
 };
 
 function editorReducer(state: EditorState, action: EditorAction): EditorState {
@@ -308,6 +323,14 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         }
         return { ...state, selectedPages: newSelected };
     }
+    case 'SHOW_SELECTION_TOOLBAR':
+      return { ...state, selectionToolbar: action.payload };
+    case 'HIDE_SELECTION_TOOLBAR':
+      return { ...state, selectionToolbar: { show: false, rect: null, pageIndex: -1 } };
+    case 'ADD_ANNOTATION':
+      return { ...state, annotations: [...state.annotations, action.payload] };
+    case 'DELETE_ANNOTATION':
+      return { ...state, annotations: state.annotations.filter(a => a.id !== action.payload) };
     default:
       return state;
   }
@@ -318,7 +341,7 @@ export default function EditPdfPage() {
   const {
     pdfDoc, pageInfos, pageProxies, activePageIndex, scale, isLoading, fileName, viewMode,
     selectedPages, editorMode, textBoxes, activeTextBoxId, shapes, activeShapeId, drawingShape,
-    images, activeImageId, pendingImage, isDrawing
+    images, activeImageId, pendingImage, isDrawing, selectionToolbar, annotations
   } = state;
 
   const [visiblePages, setVisiblePages] = React.useState<Record<number, boolean>>({});
@@ -397,7 +420,7 @@ export default function EditPdfPage() {
     let target = e.target as HTMLElement | null;
     let isClickOnObject = false;
     while(target) {
-        if (target.dataset && (target.dataset.draggableTextbox || target.dataset.draggableShape || target.dataset.draggableImage || target.dataset.floatingToolbar || target.dataset.floatingShapeToolbar || target.dataset.floatingImageToolbar)) {
+        if (target.dataset && (target.dataset.draggableTextbox || target.dataset.draggableShape || target.dataset.draggableImage || target.dataset.floatingToolbar || target.dataset.floatingShapeToolbar || target.dataset.floatingImageToolbar || target.dataset.annotationObject)) {
             isClickOnObject = true;
             break;
         }
@@ -409,8 +432,41 @@ export default function EditPdfPage() {
     }
     if(!isClickOnObject) {
        dispatch({ type: 'DESELECT_ALL' });
+       dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
     }
   }
+
+  const handleMouseUp = (e: MouseEvent) => {
+    if (isDrawing) {
+        dispatch({ type: 'FINISH_DRAWING_SHAPE' });
+    }
+
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+        if (!(e.target as HTMLElement).closest('[data-annotation-toolbar]')) {
+            dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
+        }
+        return;
+    }
+
+    const range = selection.getRangeAt(0);
+    const targetSpan = range.startContainer.parentElement?.closest('.textLayer span');
+    if (!targetSpan) {
+        dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
+        return;
+    }
+
+    const pageDiv = targetSpan.closest('div[data-page-number]');
+    if (!pageDiv) {
+        dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
+        return;
+    }
+    const pageIndex = parseInt(pageDiv.getAttribute('data-page-number')!, 10) - 1;
+    const rect = range.getBoundingClientRect();
+
+    dispatch({ type: 'SHOW_SELECTION_TOOLBAR', payload: { show: true, rect, pageIndex } });
+};
+
 
   const handlePageMouseDown = (e: React.MouseEvent<HTMLDivElement>, pageIndex: number) => {
     const isObjectMode = editorMode === 'select' || editorMode === 'pan';
@@ -444,12 +500,6 @@ export default function EditPdfPage() {
 
     dispatch({ type: 'UPDATE_DRAWING_SHAPE', payload: { pageIndex: activePageIndex, x, y } });
   };
-  
-  const handlePageMouseUp = () => {
-     if(isDrawing) {
-       dispatch({ type: 'FINISH_DRAWING_SHAPE' });
-     }
-  }
   
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -492,6 +542,48 @@ export default function EditPdfPage() {
         return () => obs.disconnect();
     }, [pageInfos.length, pageProxies]);
 
+    React.useEffect(() => {
+        document.addEventListener('mouseup', handleMouseUp);
+        return () => {
+            document.removeEventListener('mouseup', handleMouseUp);
+        };
+    }, [isDrawing]);
+
+
+    const handleAddAnnotation = (type: Annotation['type']) => {
+        const selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0) return;
+
+        const range = selection.getRangeAt(0);
+        const pageDiv = (range.startContainer.parentElement as HTMLElement)?.closest('div[data-page-number]');
+        const pageContainer = pageDiv?.querySelector('.page');
+
+        if (!pageDiv || !pageContainer) return;
+        
+        const pageIndex = parseInt(pageDiv.getAttribute('data-page-number')!, 10) - 1;
+        const pageRect = pageContainer.getBoundingClientRect();
+        
+        const rects = range.getClientRects();
+        for (let i = 0; i < rects.length; i++) {
+            const rect = rects[i];
+            const newAnnotation: Annotation = {
+                id: `anno-${Date.now()}-${i}`,
+                pageIndex,
+                type,
+                rect: {
+                    x: (rect.x - pageRect.left) / scale,
+                    y: (rect.y - pageRect.top) / scale,
+                    width: rect.width / scale,
+                    height: rect.height / scale,
+                }
+            };
+            dispatch({ type: 'ADD_ANNOTATION', payload: newAnnotation });
+        }
+
+        selection.removeAllRanges();
+        dispatch({ type: 'HIDE_SELECTION_TOOLBAR' });
+    };
+
   const activeTextBox = React.useMemo(() => textBoxes.find(tb => tb.id === activeTextBoxId) || null, [textBoxes, activeTextBoxId]);
   const activeShape = React.useMemo(() => shapes.find(s => s.id === activeShapeId) || null, [shapes, activeShapeId]);
   const activeImage = React.useMemo(() => images.find(img => img.id === activeImageId) || null, [images, activeImageId]);
@@ -507,7 +599,7 @@ export default function EditPdfPage() {
   return (
     <div className="flex h-screen w-full bg-slate-50 text-foreground overflow-hidden font-sans">
        <Toaster />
-      <div className="flex flex-1 flex-col overflow-hidden" onMouseUp={handlePageMouseUp}>
+      <div className="flex flex-1 flex-col overflow-hidden">
         <EditorHeader 
             onFileSelect={handleFileSelect} 
             fileName={fileName}
@@ -563,6 +655,14 @@ export default function EditPdfPage() {
                                         }}
                                     >
                                         <div className="annotationLayer">
+                                            {annotations.filter(a => a.pageIndex === index).map(a => (
+                                                <AnnotationObject
+                                                    key={a.id}
+                                                    annotation={a}
+                                                    scale={scale}
+                                                    onDelete={(id) => dispatch({ type: 'DELETE_ANNOTATION', payload: id })}
+                                                />
+                                            ))}
                                             {drawingShape && drawingShape.pageIndex === index && (
                                             <DraggableShape shape={drawingShape} scale={scale} onUpdate={()=>{}} onSelect={()=>{}} onDelete={()=>{}} isActive={false} />
                                             )}
@@ -642,6 +742,13 @@ export default function EditPdfPage() {
                           />
                       )}
                     </div>
+                     {selectionToolbar.show && selectionToolbar.rect && mainContainerRef.current && (
+                        <FloatingAnnotationToolbar
+                            containerRef={mainContainerRef}
+                            selectionRect={selectionToolbar.rect}
+                            onAction={handleAddAnnotation}
+                        />
+                    )}
                 </div>
 
                  <PaginationControls
@@ -677,3 +784,5 @@ export default function EditPdfPage() {
     </div>
   );
 }
+
+    
