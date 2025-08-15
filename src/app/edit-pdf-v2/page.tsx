@@ -4,7 +4,6 @@
 import * as React from "react";
 import type { PDFDocumentProxy, RenderTask, PDFPageProxy } from "pdfjs-dist";
 import * as pdfjs from "pdfjs-dist/build/pdf";
-import { useInView } from "react-intersection-observer";
 
 import { useToast } from "@/hooks/use-toast";
 import { Toaster } from "@/components/ui/toaster";
@@ -26,6 +25,7 @@ import { DraggableImage } from "./components/DraggableImage";
 import { FloatingAnnotationToolbar } from "./components/FloatingAnnotationToolbar";
 import { AnnotationObject } from "./components/AnnotationObject";
 import { useCallback } from "react";
+import { useInView } from 'react-intersection-observer';
 
 if (typeof window !== "undefined") {
     pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
@@ -391,6 +391,7 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
 
         const canvas = canvasRef.current;
         const textLayer = textLayerRef.current;
+
         if (!canvas || !textLayer) return;
         
         const ctx = canvas.getContext("2d");
@@ -468,6 +469,12 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
 
   const containerWidth = isRotated ? displayHeight : displayWidth;
   const containerHeight = isRotated ? displayWidth : displayHeight;
+  
+  const viewportForTextLayer = new pdfjs.PageViewport({
+      scale: 2 * (window.devicePixelRatio || 1),
+      rotation: pageInfo.rotation,
+      viewBox: [0,0,pageInfo.width,pageInfo.height],
+  });
 
   return (
     <div 
@@ -487,13 +494,14 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
             position: 'absolute',
             top: '50%',
             left: '50%',
-            transform: `translate(-50%, -50%) rotate(${pageInfo.rotation}deg)`,
+            transform: `translate(-50%, -50%) rotate(0deg)`,
             transformOrigin: 'center center',
+            // @ts-ignore
+            '--scale-factor': viewportForTextLayer.scale,
           }}
         >
           <canvas 
             ref={canvasRef} 
-            className="canvasLayer"
             style={{ width: '100%', height: '100%' }}
           />
            <div ref={textLayerRef} className="textLayer" />
@@ -501,7 +509,7 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
             {children}
           </div>
         </div>
-      {isRendering && (
+      {(isRendering) && (
           <div className="absolute inset-0 bg-white/50 flex items-center justify-center">
             <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
           </div>
