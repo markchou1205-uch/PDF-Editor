@@ -398,7 +398,7 @@ function PdfPage({ pageInfo, pageProxy, scale, children }: PdfPageProps) {
         if (!ctx) return;
         
         const renderScale = 2 * (window.devicePixelRatio || 1);
-        const viewport = pageProxy.getViewport({ scale: renderScale, rotation });
+        const viewport = pageProxy.getViewport({ scale: renderScale, rotation: 0 }); // Always render canvas with 0 rotation
         
         canvas.height = viewport.height;
         canvas.width = viewport.width;
@@ -450,18 +450,20 @@ function PdfPage({ pageInfo, pageProxy, scale, children }: PdfPageProps) {
       }
     };
   }, [inView, pageProxy, pageNumber, rotation, scale]);
-
-  const viewport = pageProxy?.getViewport({ scale: 1 });
-  const unscaledWidth = viewport?.width ?? 0;
-  const unscaledHeight = viewport?.height ?? 0;
   
-  const isRotated = rotation % 180 !== 0;
-
-  const containerWidth = (isRotated ? unscaledHeight : unscaledWidth) * scale;
-  const containerHeight = (isRotated ? unscaledWidth : unscaledHeight) * scale;
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  const originalWidth = pageInfo.width / (2 * dpr);
+  const originalHeight = pageInfo.height / (2 * dpr);
   
-  const layerWidth = unscaledWidth * scale;
-  const layerHeight = unscaledHeight * scale;
+  const isRotated = pageInfo.rotation % 180 !== 0;
+
+  const containerWidth = (isRotated ? originalHeight : originalWidth) * scale;
+  const containerHeight = (isRotated ? originalWidth : originalHeight) * scale;
+  
+  const layerWidth = originalWidth * scale;
+  const layerHeight = originalHeight * scale;
+
+  const textLayerViewport = pageProxy?.getViewport({ scale, rotation });
 
   return (
     <div 
@@ -478,11 +480,11 @@ function PdfPage({ pageInfo, pageProxy, scale, children }: PdfPageProps) {
           style={{ 
             width: layerWidth,
             height: layerHeight,
+            transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
+            transformOrigin: 'center center',
             position: 'absolute',
             top: '50%',
             left: '50%',
-            transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
-            transformOrigin: 'center center',
           }}
         >
           <canvas 
@@ -490,7 +492,16 @@ function PdfPage({ pageInfo, pageProxy, scale, children }: PdfPageProps) {
             className="canvasLayer"
             style={{ width: '100%', height: '100%' }}
           />
-          <div ref={textLayerRef} className="textLayer" />
+          <div
+            ref={textLayerRef}
+            className="textLayer"
+            style={{
+              width: `${layerWidth}px`,
+              height: `${layerHeight}px`,
+              // @ts-ignore
+              '--scale-factor': textLayerViewport?.scale ?? 1,
+            }}
+          />
           <div className="annotationLayer">
             {children}
           </div>
