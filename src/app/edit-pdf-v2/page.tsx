@@ -384,16 +384,17 @@ function PdfPage({ pdfDoc, pageInfo, pageProxy, scale, children }: PdfPageProps)
   React.useEffect(() => {
     let isCancelled = false;
     
-    if (!inView) return;
+    if (!inView || !pageProxy) return;
 
     const renderPage = async () => {
-      if (!pageProxy) return;
-
+      
       setIsRendering(true);
       
       try {
         const canvas = canvasRef.current;
-        if (!canvas) return;
+        const textLayer = textLayerRef.current;
+        if (!canvas || !textLayer) return;
+
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
         
@@ -416,15 +417,12 @@ function PdfPage({ pdfDoc, pageInfo, pageProxy, scale, children }: PdfPageProps)
         renderTaskRef.current = renderTask;
         await renderTask.promise;
 
-        // Render Text Layer
-        const textLayer = textLayerRef.current;
         const textContent = await pageProxy.getTextContent();
-        if (isCancelled || !textLayer) return;
+        if (isCancelled) return;
 
-        textLayer.innerHTML = ''; // Clear previous text layer
-        const textLayerViewport = pageProxy.getViewport({ scale, rotation });
+        textLayer.innerHTML = '';
         
-        // This is a requirement for PDF.js to render the text layer correctly.
+        const textLayerViewport = pageProxy.getViewport({ scale, rotation });
         textLayer.style.setProperty('--scale-factor', String(textLayerViewport.scale));
 
         pdfjs.renderTextLayer({
@@ -455,17 +453,20 @@ function PdfPage({ pdfDoc, pageInfo, pageProxy, scale, children }: PdfPageProps)
     };
   }, [inView, pageProxy, pageNumber, rotation, scale]);
 
-  const isRotated = pageInfo.rotation % 180 !== 0;
   
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  const originalWidth = pageInfo.width / (2 * dpr);
-  const originalHeight = pageInfo.height / (2 * dpr);
+  const unrotatedViewport = pageProxy?.getViewport({ scale: 1, rotation: 0 });
+  const originalWidth = unrotatedViewport ? unrotatedViewport.width : pageInfo.width / (2 * dpr);
+  const originalHeight = unrotatedViewport ? unrotatedViewport.height : pageInfo.height / (2 * dpr);
+
+  const isRotated = rotation % 180 !== 0;
   
   const displayWidth = originalWidth * scale;
   const displayHeight = originalHeight * scale;
 
   const containerWidth = isRotated ? displayHeight : displayWidth;
   const containerHeight = isRotated ? displayWidth : displayHeight;
+
 
   return (
     <div 
@@ -485,7 +486,7 @@ function PdfPage({ pdfDoc, pageInfo, pageProxy, scale, children }: PdfPageProps)
             position: 'absolute',
             top: '50%',
             left: '50%',
-            transform: `translate(-50%, -50%)`,
+            transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
             transformOrigin: 'center center',
           }}
         >
