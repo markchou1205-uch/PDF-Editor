@@ -98,7 +98,7 @@
   white-space: pre !important;
   transform-origin: 0 0 !important;
   line-height: 1 !important;
-  color: transparent;
+  color: red;
   pointer-events: auto;
   user-select: text;
 }
