@@ -383,9 +383,9 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
     let isCancelled = false;
     
     const renderPage = async () => {
-      setIsRendering(true);
       let pageProxy: PDFPageProxy | null = null;
       try {
+        setIsRendering(true);
         pageProxy = await pdfDoc.getPage(pageNumber);
         if (isCancelled) return;
 
@@ -470,11 +470,7 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
   const containerWidth = isRotated ? displayHeight : displayWidth;
   const containerHeight = isRotated ? displayWidth : displayHeight;
   
-  const viewportForTextLayer = new pdfjs.PageViewport({
-      scale: 2 * (window.devicePixelRatio || 1),
-      rotation: pageInfo.rotation,
-      viewBox: [0,0,pageInfo.width,pageInfo.height],
-  });
+  const viewportForTextLayerScale = 2 * (window.devicePixelRatio || 1);
 
   return (
     <div 
@@ -497,7 +493,7 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
             transform: `translate(-50%, -50%) rotate(0deg)`,
             transformOrigin: 'center center',
             // @ts-ignore
-            '--scale-factor': viewportForTextLayer.scale,
+            '--scale-factor': viewportForTextLayerScale,
           }}
         >
           <canvas 
