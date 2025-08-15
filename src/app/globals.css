@@ -92,16 +92,29 @@
     pointer-events: auto;
 }
 
-
-.textLayer > span, .textLayer > div {
-  position: absolute !important;
-  white-space: pre !important;
-  transform-origin: 0 0 !important;
-  line-height: 1 !important;
-  color: red;
-  pointer-events: auto;
-  user-select: text;
+.textLayer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  color: transparent;
+  font-family: sans-serif;
+  line-height: 1;
+  font-size: 1px;
+  cursor: text;
 }
+
+.textLayer > span {
+  position: absolute;
+  white-space: pre;
+  transform-origin: 0% 0%;
+}
+
+.textLayer > br {
+  position: absolute;
+}
+
 
 /* Custom selection style */
 ::selection {
