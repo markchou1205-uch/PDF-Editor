@@ -26,7 +26,7 @@ import { FloatingAnnotationToolbar } from "./components/FloatingAnnotationToolba
 import { AnnotationObject } from "./components/AnnotationObject";
 import { useCallback } from "react";
 import { useInView } from 'react-intersection-observer';
-import { usePdfPageTextLayer } from "./lib/usePdfPageTextLayer";
+
 
 if (typeof window !== "undefined") {
     pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
@@ -369,6 +369,7 @@ interface PdfPageProps {
 
 function PdfPage({ pdfDoc, pageInfo, pageProxy, scale, children }: PdfPageProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
+  const textLayerRef = React.useRef<HTMLDivElement>(null);
   const [isRendering, setIsRendering] = React.useState(false);
   const renderTaskRef = React.useRef<RenderTask | null>(null);
 
@@ -376,8 +377,6 @@ function PdfPage({ pdfDoc, pageInfo, pageProxy, scale, children }: PdfPageProps)
     threshold: 0,
     rootMargin: "500px 0px"
   });
-  
-  const textLayer = usePdfPageTextLayer(pageProxy, scale);
 
   const pageNumber = pageInfo.pageNumber;
   const rotation = pageInfo.rotation;
@@ -385,10 +384,13 @@ function PdfPage({ pdfDoc, pageInfo, pageProxy, scale, children }: PdfPageProps)
   React.useEffect(() => {
     let isCancelled = false;
     
-    if (!pageProxy) return;
+    if (!inView) return;
 
     const renderPage = async () => {
+      if (!pageProxy) return;
+
       setIsRendering(true);
+      
       try {
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -412,8 +414,25 @@ function PdfPage({ pdfDoc, pageInfo, pageProxy, scale, children }: PdfPageProps)
         
         const renderTask = pageProxy.render(renderContext);
         renderTaskRef.current = renderTask;
-
         await renderTask.promise;
+
+        // Render Text Layer
+        const textLayer = textLayerRef.current;
+        const textContent = await pageProxy.getTextContent();
+        if (isCancelled || !textLayer) return;
+
+        textLayer.innerHTML = ''; // Clear previous text layer
+        const textLayerViewport = pageProxy.getViewport({ scale, rotation });
+        
+        // This is a requirement for PDF.js to render the text layer correctly.
+        textLayer.style.setProperty('--scale-factor', String(textLayerViewport.scale));
+
+        pdfjs.renderTextLayer({
+            textContentSource: textContent,
+            container: textLayer,
+            viewport: textLayerViewport,
+        });
+
       } catch (error: any) {
         if (error.name !== 'RenderingCancelledException') {
             console.error(`Failed to render page ${pageNumber}`, error);
@@ -425,9 +444,7 @@ function PdfPage({ pdfDoc, pageInfo, pageProxy, scale, children }: PdfPageProps)
       }
     };
 
-    if (inView) {
-        renderPage();
-    }
+    renderPage();
 
     return () => {
       isCancelled = true;
@@ -474,19 +491,15 @@ function PdfPage({ pdfDoc, pageInfo, pageProxy, scale, children }: PdfPageProps)
         >
           <canvas 
             ref={canvasRef} 
+            className="canvasLayer"
             style={{ width: '100%', height: '100%' }}
           />
-          {textLayer && (
-            <div
-                className="textLayer"
-                dangerouslySetInnerHTML={{ __html: textLayer.innerHTML }}
-            />
-           )}
+          <div ref={textLayerRef} className="textLayer" />
           <div className="annotationLayer">
             {children}
           </div>
         </div>
-      {(isRendering) && (
+      {isRendering && (
           <div className="absolute inset-0 bg-white/50 flex items-center justify-center">
             <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
           </div>

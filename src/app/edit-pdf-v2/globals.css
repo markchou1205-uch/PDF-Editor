@@ -76,6 +76,7 @@
 .canvasLayer, .textLayer, .annotationLayer {
   position: absolute;
   inset: 0;
+  pointer-events: none;
 }
 .canvasLayer {
   z-index: 10;
@@ -85,7 +86,6 @@
 }
 .annotationLayer {
     z-index: 21;
-    pointer-events: none;
 }
 
 .annotationLayer > * {
@@ -99,6 +99,7 @@
   right: 0;
   bottom: 0;
   color: red;
+  pointer-events: auto;
   font-family: sans-serif;
   line-height: 1;
   font-size: 1px;
