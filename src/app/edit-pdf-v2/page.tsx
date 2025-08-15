@@ -26,6 +26,7 @@ import { FloatingAnnotationToolbar } from "./components/FloatingAnnotationToolba
 import { AnnotationObject } from "./components/AnnotationObject";
 import { useCallback } from "react";
 import { useInView } from 'react-intersection-observer';
+import { usePdfPageTextLayer } from "./lib/usePdfPageTextLayer";
 
 if (typeof window !== "undefined") {
     pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
@@ -361,13 +362,13 @@ function getSelectionRect(sel: Selection): DOMRect | null {
 interface PdfPageProps {
   pdfDoc: PDFDocumentProxy;
   pageInfo: PageInfo;
+  pageProxy?: PDFPageProxy;
   scale: number;
   children: React.ReactNode;
 }
 
-function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
+function PdfPage({ pdfDoc, pageInfo, pageProxy, scale, children }: PdfPageProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
-  const textLayerRef = React.useRef<HTMLDivElement>(null);
   const [isRendering, setIsRendering] = React.useState(false);
   const renderTaskRef = React.useRef<RenderTask | null>(null);
 
@@ -375,6 +376,8 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
     threshold: 0,
     rootMargin: "500px 0px"
   });
+  
+  const textLayer = usePdfPageTextLayer(pageProxy, scale);
 
   const pageNumber = pageInfo.pageNumber;
   const rotation = pageInfo.rotation;
@@ -382,18 +385,13 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
   React.useEffect(() => {
     let isCancelled = false;
     
+    if (!pageProxy) return;
+
     const renderPage = async () => {
-      let pageProxy: PDFPageProxy | null = null;
+      setIsRendering(true);
       try {
-        setIsRendering(true);
-        pageProxy = await pdfDoc.getPage(pageNumber);
-        if (isCancelled) return;
-
         const canvas = canvasRef.current;
-        const textLayer = textLayerRef.current;
-
-        if (!canvas || !textLayer) return;
-        
+        if (!canvas) return;
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
         
@@ -402,7 +400,7 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
         
         canvas.height = viewport.height;
         canvas.width = viewport.width;
-        
+
         const renderContext = {
           canvasContext: ctx,
           viewport: viewport,
@@ -416,36 +414,19 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
         renderTaskRef.current = renderTask;
 
         await renderTask.promise;
-        if (isCancelled) return;
-        
-        const textContent = await pageProxy.getTextContent();
-        if (isCancelled) return;
-
-        pdfjs.renderTextLayer({
-            textContentSource: textContent,
-            container: textLayer,
-            viewport,
-            textDivs: []
-        });
-
       } catch (error: any) {
         if (error.name !== 'RenderingCancelledException') {
             console.error(`Failed to render page ${pageNumber}`, error);
         }
       } finally {
-        setIsRendering(false);
-        if (pageProxy) {
-          pageProxy.cleanup();
-        }
-        if (isCancelled) {
-          renderTaskRef.current?.cancel();
-          renderTaskRef.current = null;
+        if (!isCancelled) {
+          setIsRendering(false);
         }
       }
     };
-    
+
     if (inView) {
-      renderPage();
+        renderPage();
     }
 
     return () => {
@@ -455,8 +436,7 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
         renderTaskRef.current = null;
       }
     };
-  }, [inView, pdfDoc, pageNumber, rotation, scale]);
-
+  }, [inView, pageProxy, pageNumber, rotation, scale]);
 
   const isRotated = pageInfo.rotation % 180 !== 0;
   
@@ -469,8 +449,6 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
 
   const containerWidth = isRotated ? displayHeight : displayWidth;
   const containerHeight = isRotated ? displayWidth : displayHeight;
-  
-  const viewportForTextLayerScale = 2 * (window.devicePixelRatio || 1);
 
   return (
     <div 
@@ -490,17 +468,20 @@ function PdfPage({ pdfDoc, pageInfo, scale, children }: PdfPageProps) {
             position: 'absolute',
             top: '50%',
             left: '50%',
-            transform: `translate(-50%, -50%) rotate(0deg)`,
+            transform: `translate(-50%, -50%)`,
             transformOrigin: 'center center',
-            // @ts-ignore
-            '--scale-factor': viewportForTextLayerScale,
           }}
         >
           <canvas 
             ref={canvasRef} 
             style={{ width: '100%', height: '100%' }}
           />
-           <div ref={textLayerRef} className="textLayer" />
+          {textLayer && (
+            <div
+                className="textLayer"
+                dangerouslySetInnerHTML={{ __html: textLayer.innerHTML }}
+            />
+           )}
           <div className="annotationLayer">
             {children}
           </div>
@@ -546,7 +527,7 @@ export default function EditPdfPage() {
       const infos = await extractPageInfos(doc);
       dispatch({ type: 'SET_PDF', payload: { doc, infos, file } });
       const proxies = await Promise.all(Array.from({length: doc.numPages}, (_, i) => doc.getPage(i + 1)))
-      const pageProxiesMap = new Map(proxies.map((p, i) => [i, p]));
+      const pageProxiesMap = new Map(proxies.map((p, i) => [i + 1, p]));
       dispatch({ type: 'SET_PAGE_PROXIES', payload: pageProxiesMap });
 
     } catch (error) {
@@ -920,6 +901,7 @@ export default function EditPdfPage() {
                                     <PdfPage
                                         pdfDoc={pdfDoc}
                                         pageInfo={pageInfo}
+                                        pageProxy={pageProxies.get(pageInfo.pageNumber)}
                                         scale={scale}
                                     >
                                         
