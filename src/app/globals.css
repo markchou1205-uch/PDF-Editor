@@ -85,6 +85,11 @@
 }
 .annotationLayer {
     z-index: 21;
+    pointer-events: none;
+}
+
+.annotationLayer > * {
+    pointer-events: auto;
 }
 
 
